@@ -1,0 +1,41 @@
+元素回廊 — 游戏源码位置说明
+============================
+
+【本仓库中的 Unity 源码】
+本仓库根目录（与本说明文件同一目录）
+在 Unity Hub 中添加本仓库根目录即可打开。
+已保留 Assets、Packages、ProjectSettings 和 Docs；不提交 Library 等缓存。
+ZIP 压缩包被 Git 忽略，不需要上传它。
+以下 F: 盘路径是原开发电脑的位置；其他电脑请使用上面的相对目录。
+
+【原开发电脑的 Unity 工程根目录】
+F:\Unity\My project
+在 Unity Hub 中选择“添加项目”，选择上面这个目录即可打开工程。
+完整工程需要保留 Assets、Packages、ProjectSettings 三个文件夹。
+
+【游戏 C# 源码】
+F:\Unity\My project\Assets\Scripts
+  Core     游戏主流程与基础逻辑
+  Battle   战斗逻辑
+  Data     数据定义
+  Systems  设置、音效等系统
+  UI       界面、卡牌、敌人等视图
+  Testing  测试辅助脚本
+
+【常用代码入口】
+游戏总控：F:\Unity\My project\Assets\Scripts\Core\GameManager.cs
+界面布局：F:\Unity\My project\Assets\Scripts\UI\UIManager.cs
+窗口及设置：F:\Unity\My project\Assets\Scripts\Systems\SettingsManager.cs
+音效：F:\Unity\My project\Assets\Scripts\Systems\SfxManager.cs
+按钮交互反馈：F:\Unity\My project\Assets\Scripts\UI\UiInteractionFeedback.cs
+敌人视图：F:\Unity\My project\Assets\Scripts\UI\EnemyView.cs
+
+【主场景与编辑器工具】
+主场景：F:\Unity\My project\Assets\Scenes\Main.unity
+构建脚本：F:\Unity\My project\Assets\Editor\BuildGame.cs
+编辑器验证工具：F:\Unity\My project\Assets\Editor
+
+【编译后的发布包】
+F:\Unity\Release\元素回廊v0.06.zip
+F:\Unity\Release\元素回廊v0.06
+Release 是可运行游戏，不是源码工程。修改源码请打开 My project 工程。

@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 359509ac4a64566408a3a651b7ab1f9d, type: 3}
+  m_Name: "\u706B\xB7\u7206\u88C2"
+  m_EditorClassIdentifier: Assembly-CSharp::ElementCorridor.CardData
+  cardName: "\u706B\xB7\u7206\u88C2"
+  element: 1
+  cardType: 2
+  ap: 2
+  cost: 18
+  damage: 15
+  fullAoe: 1
+  extraTargets: 0
+  mark: 1
+  poisonStacks: 0
+  trigger: 0
+  shield: 0
+  heal: 0
+  desc: "\u8303\u56F415\u4F24\u5BB3+\u707C\u70E7"
+  detail: "\u5BF9\u6240\u6709\u654C\u4EBA\u9020\u6210 15 \u70B9\u4F24\u5BB3\uFF0C\u5E76\u65BD\u52A0\u3010\u707C\u70E7\u3011\u3002\u6E05\u573A\u4E0E\u94FA\u706B\u7684\u5F3A\u529B\u5361\u3002"

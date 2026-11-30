@@ -3,3 +3,22 @@
 *.tmp
 .DS_Store
 Thumbs.db
+
+# Keep archives local; commit the extracted Unity project instead.
+*.zip
+
+# Unity-generated caches and machine-specific editor files
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Bb]uild/
+[Bb]uilds/
+[Pp]rofilerCaptures/
+.vs/
+.idea/
+*.csproj
+*.sln
+*.suo
+*.user

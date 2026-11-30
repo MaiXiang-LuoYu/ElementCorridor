@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0eb05136bd9778447b1874ccff4ac453, type: 3}
+  m_Name: "\u5730\u8109\u9886\u4E3B"
+  m_EditorClassIdentifier: Assembly-CSharp::ElementCorridor.EnemyData
+  enemyName: "\u5730\u8109\u9886\u4E3B"
+  faction: 4
+  role: 2
+  hp: 340
+  attack: 21
+  defense: 0
+  armor: 16
+  intent: 3
+  passive: 5
+  passiveValue: 8
+  mechanic: "\u534A\u8840\u8FDB\u5165\u4E8C\u9636\u6BB5\uFF1B\u84C4\u529B\u540E\u91CA\u653E\u5730\u8109\u5D29\u584C\u3002"
+  phase2HpPct: 50
+  phase2AtkBonus: 5
+  phase2ArmorBonus: 4
+  specialIntent: 3
+  specialInterval: 3
+  specialValue: 0
+  specialMultPct: 190
+  sprite: {fileID: 21300000, guid: 504094880b7893d488c3b8350900f4bd, type: 3}
+  tint: {r: 1, g: 1, b: 1, a: 1}
