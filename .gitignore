@@ -1,0 +1,5 @@
+# Local generated archives and temporary files
+/dist/
+*.tmp
+.DS_Store
+Thumbs.db

@@ -1,0 +1,35 @@
+name: Package project ZIP
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: package-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create ZIP from committed project files
+        run: git archive --format=zip --prefix=ElementCorridor/ --output=ElementCorridor.zip HEAD
+      - name: Publish ZIP to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          tag="build-${GITHUB_SHA}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" ElementCorridor.zip --clobber
+          else
+            gh release create "$tag" ElementCorridor.zip \
+              --target "$GITHUB_SHA" \
+              --title "ElementCorridor ${GITHUB_SHA:0:7}" \
+              --notes "Automatically packaged project ZIP for commit ${GITHUB_SHA}."
+          fi
