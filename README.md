@@ -168,6 +168,24 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\上传更新.ps1 -Mess
 
 **保存文件不会触发上传。** 需要运行脚本或手动推送。没有新提交时，重复运行脚本可以重试上传，但远程没有发生更新就不会产生新的 push 打包任务。
 
+### 直接将版本 ZIP 发布到新 Release
+
+如果只需要把已打包的游戏上传到 Releases，双击 [发布新版本.cmd](<发布新版本.cmd>)。脚本会选择与它同目录下**最后修改时间最新的 ZIP**，先创建草稿 Release，上传并核对附件大小后再正式发布。文件名建议包含版本号，例如 `元素回廊v0.04.zip`。
+
+脚本使用 [publish-release.ps1](<publish-release.ps1>)，默认从 `origin` 读取 GitHub 仓库地址，复用 Git Credential Manager 的登录与本机 Git 代理设置，无需安装 GitHub CLI。也可以通过当前进程的 `GH_TOKEN` 或 `GITHUB_TOKEN` 提供具有目标仓库内容写入权限的令牌，不要把令牌写进文件。
+
+```powershell
+# 只检查所选文件和发布信息，不创建 Release
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\publish-release.ps1 -DryRun
+
+# 明确指定 ZIP、标签与版本说明
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\publish-release.ps1 -ZipPath ".\元素回廊v0.04.zip" -Tag "v0.04" -Title "元素回廊 v0.04" -Notes "填写本版更新内容"
+```
+
+默认标题取 ZIP 文件名，标签由文件名中的版本号、时间戳和随机后缀组成，每次创建新版本；指定的标签已有 Release 时会报错，不覆盖旧附件。Release 标签默认关联远程仓库的默认分支当前提交。这个脚本不提交或推送本地文件，也不触发 Unity 构建或仓库自动打包，ZIP 可以不加入 Git 跟踪。没有新版本 ZIP 时会提示错误；不会自动选取 `dist/` 中的归档。
+
+上传失败时保留草稿供检查，可在 Releases 页面手动完成或删除；再次运行默认会创建另一个新草稿。`-DryRun` 可提前核对选取的文件，避免同目录有多个 ZIP 时发布错版本。
+
 ### 手动提交与推送
 
 ```powershell
