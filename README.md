@@ -1,10 +1,10 @@
 # 元素回廊 · ElementCorridor
 
-元素回廊是一款围绕元素与卡牌构筑展开的回合制游戏。本仓库用于保存和分发 **Windows 64 位试玩版**，并通过 GitHub Actions 在每次推送后自动生成可下载的 ZIP。
+元素回廊是一款围绕元素与卡牌构筑展开的回合制游戏。本仓库用于保存和分发 **Windows 64 位试玩版**，仓库改动通过“上传更新”同步，游戏 ZIP 通过“发布新版本”单独发布到 GitHub Releases。
 
 当前版本目录为 **v0.03**。玩家可以通过点击或拖拽手牌对敌人出牌，在战斗中管理回合，并使用卡池背包查看卡牌；余烬与商店解锁会自动保存在本机。
 
-[下载发布包](https://github.com/MaiXiang-LuoYu/ElementCorridor/releases) · [查看打包进度](https://github.com/MaiXiang-LuoYu/ElementCorridor/actions) · [反馈问题](https://github.com/MaiXiang-LuoYu/ElementCorridor/issues)
+[下载发布包](https://github.com/MaiXiang-LuoYu/ElementCorridor/releases) · [反馈问题](https://github.com/MaiXiang-LuoYu/ElementCorridor/issues)
 
 > 本仓库当前存放的是 Unity 构建成品及发布脚本，没有包含完整 Unity 工程。下载试玩无需安装 Unity；修改游戏逻辑、场景或素材需要另行使用原始工程重新构建。
 
@@ -17,7 +17,7 @@
 - [仓库结构](#仓库结构)
 - [技术与开发说明](#技术与开发说明)
 - [维护与上传新版本](#维护与上传新版本)
-- [自动打包与发布](#自动打包与发布)
+- [版本发布](#版本发布)
 - [常见问题](#常见问题)
 - [反馈与使用说明](#反馈与使用说明)
 
@@ -26,15 +26,15 @@
 ### 从 GitHub Releases 下载
 
 1. 打开 [Releases 页面](https://github.com/MaiXiang-LuoYu/ElementCorridor/releases)。
-2. 选择需要的发布记录，在 **Assets** 中下载 `ElementCorridor.zip`。
-3. 完整解压 ZIP，进入 `ElementCorridor` 目录，再进入其中的试玩版目录。
+2. 选择需要的发布记录，在 **Assets** 中下载该版本的 ZIP 附件。
+3. 完整解压 ZIP，进入包含 `ElementCorridor.exe` 的试玩版目录；不同版本的 ZIP 目录层级可能不同。
 4. 双击 `ElementCorridor.exe` 启动。
 
 当前本地试玩目录名为 `元素回廊v0.03`；早期提交及其发布包使用过 `元素回廊_试玩版`，应以实际下载的版本为准。
 
 ### 使用仓库内的版本包
 
-仓库根目录也保留了 [元素回廊v0.03.zip](<元素回廊v0.03.zip>)。将它解压到一个独立文件夹后，直接运行解压目录中的 `ElementCorridor.exe`。此版本包的程序文件直接位于 ZIP 根层级，与自动发布包外层的目录结构不同。
+仓库根目录也保留了 [元素回廊v0.03.zip](<元素回廊v0.03.zip>)。将它解压到一个独立文件夹后，直接运行解压目录中的 `ElementCorridor.exe`。此版本包的程序文件直接位于 ZIP 根层级，早期自动发布的仓库归档可能另有外层目录。
 
 本地已有解压文件时，可以直接进入 `元素回廊v0.03` 目录运行。
 
@@ -53,7 +53,7 @@
 | 联网 | 余烬与商店解锁的本机保存无需联网；下载与上传需要网络 |
 | 其他平台 | 本仓库未提供 macOS、Linux、Android 或 Web 构建 |
 
-v0.03 独立 ZIP 约 **51.94 MiB**，完整解压内容约 **128.55 MiB**。下载与解压时请为压缩包和解压文件同时预留空间。自动生成的仓库发布包还可能包含根目录版本 ZIP，体积会更大。
+v0.03 独立 ZIP 约 **51.94 MiB**，完整解压内容约 **128.55 MiB**。下载与解压时请为压缩包和解压文件同时预留空间。早期自动生成的仓库发布包还可能包含根目录版本 ZIP，体积会更大。
 
 目前没有经过测定的最低 CPU、内存、显卡或帧率指标，因此这里不列出未经验证的硬件配置。
 
@@ -99,13 +99,14 @@ ElementCorridor/
 │  ├─ dstorage.dll / dstoragecore.dll
 │  └─ 操作说明.txt
 ├─ 元素回廊v0.03.zip                 # 独立版本压缩包
-├─ .github/workflows/package.yml     # GitHub 自动打包与 Release 发布
+├─ 发布新版本.cmd                     # Windows 双击发布入口
+├─ publish-release.ps1               # 将版本 ZIP 上传到新 Release
 ├─ .gitattributes                    # 换行与导出排除规则
 ├─ .gitignore                        # 本地产物等忽略规则
 ├─ 上传更新.cmd                       # Windows 双击上传入口
-├─ 上传更新.ps1                       # 提交、打包、推送脚本
+├─ 上传更新.ps1                       # 提交、推送脚本
 ├─ README.md
-└─ dist/                            # 本地生成目录，不提交到 Git
+└─ dist/                            # 历史本地归档目录，不提交到 Git
    └─ ElementCorridor.zip
 ```
 
@@ -120,7 +121,7 @@ ElementCorridor/
 - 玩家可直接运行已构建的试玩版。
 - 维护者可更新版本包、说明文档和发布流程。
 - 玩法、场景、UI 或素材的开发应在原始 Unity 工程中完成，再将新的 Windows 构建放入此仓库。
-- 自动发布工作流只打包已经提交的文件，**不会调用 Unity 编译游戏**。
+- 上传与发布脚本均**不会调用 Unity 编译游戏**，发布前需自行导出并压缩完整构建。
 
 当前版本号依据目录与压缩包命名记录为 v0.03；仓库内没有足以核对具体功能变化的逐版更新日志。后续发布建议补充新增内容、修复问题与存档兼容说明。
 
@@ -146,7 +147,7 @@ git config user.email "你的提交邮箱"
 3. 从本仓库中的新构建启动游戏，检查启动入口、基本操作及操作说明是否一致。
 4. 更新本说明中的版本号、目录名称与必要的版本变化说明。
 5. 执行 `git status --short` 检查本次修改，再双击 [上传更新.cmd](<上传更新.cmd>)。
-6. 按提示完成 GitHub 登录，等待推送结束，再到 [Actions](https://github.com/MaiXiang-LuoYu/ElementCorridor/actions) 确认打包任务成功。
+6. 按提示完成 GitHub 登录，等待推送结束。需要发布试玩包时，再双击 [发布新版本.cmd](<发布新版本.cmd>)。
 7. 打开对应 Release，下载并抽查新发布的 ZIP。
 
 上传脚本会执行 `git add --all`，因此本仓库内所有未被忽略的新增、修改和删除都会被纳入提交。目录改名也会在这次操作中一起记录。上一级或其他目录中的游戏文件不会自动同步过来。
@@ -157,8 +158,7 @@ git config user.email "你的提交邮箱"
 
 1. 暂存本仓库的全部改动。
 2. 有暂存改动时创建提交；没有改动时跳过提交。
-3. 从当前 `HEAD` 生成本地 `dist/ElementCorridor.zip`。
-4. 将 `main` 分支推送到 `origin`，并设置分支跟踪关系。
+3. 将 `main` 分支推送到 `origin`，并设置分支跟踪关系。
 
 可以在 PowerShell 中指定本次提交说明：
 
@@ -166,7 +166,7 @@ git config user.email "你的提交邮箱"
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\上传更新.ps1 -Message "发布 v0.04：填写本次改动"
 ```
 
-**保存文件不会触发上传。** 需要运行脚本或手动推送。没有新提交时，重复运行脚本可以重试上传，但远程没有发生更新就不会产生新的 push 打包任务。
+**保存文件不会触发上传。** 需要运行脚本或手动推送。没有新提交时，重复运行脚本可以重试上传，不会创建或更新 Release。
 
 ### 直接将版本 ZIP 发布到新 Release
 
@@ -182,7 +182,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\publish-release.ps1 -D
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\publish-release.ps1 -ZipPath ".\元素回廊v0.04.zip" -Tag "v0.04" -Title "元素回廊 v0.04" -Notes "填写本版更新内容"
 ```
 
-默认标题取 ZIP 文件名，标签由文件名中的版本号、时间戳和随机后缀组成，每次创建新版本；指定的标签已有 Release 时会报错，不覆盖旧附件。Release 标签默认关联远程仓库的默认分支当前提交。这个脚本不提交或推送本地文件，也不触发 Unity 构建或仓库自动打包，ZIP 可以不加入 Git 跟踪。没有新版本 ZIP 时会提示错误；不会自动选取 `dist/` 中的归档。
+默认标题取 ZIP 文件名，标签由文件名中的版本号、时间戳和随机后缀组成，每次创建新版本；指定的标签已有 Release 时会报错，不覆盖旧附件。Release 标签默认关联远程仓库的默认分支当前提交。这个脚本不提交或推送本地文件，也不触发 Unity 构建，ZIP 可以不加入 Git 跟踪。没有新版本 ZIP 时会提示错误；不会自动选取 `dist/` 中的归档。
 
 上传失败时保留草稿供检查，可在 Releases 页面手动完成或删除；再次运行默认会创建另一个新草稿。`-DryRun` 可提前核对选取的文件，避免同目录有多个 ZIP 时发布错版本。
 
@@ -195,34 +195,20 @@ git commit -m "填写本次改动"
 git push -u origin main
 ```
 
-手动推送到 `main` 同样会触发 GitHub 自动发布，但不会执行本地上传脚本中的 ZIP 生成步骤。
+手动推送到 `main` 只更新仓库，不创建或更新 Release。
 
-## 自动打包与发布
+## 版本发布
 
-工作流配置见 [package.yml](<.github/workflows/package.yml>)。
+仓库更新与版本发布独立执行：
 
-| 项目 | 实际行为 |
+| 入口 | 行为 |
 | --- | --- |
-| 触发条件 | 推送到 `main`；或在 GitHub Actions 手动运行 |
-| 运行环境 | GitHub 托管的 `ubuntu-latest` |
-| 打包命令 | `git archive --format=zip --prefix=ElementCorridor/ --output=ElementCorridor.zip HEAD` |
-| ZIP 内容来源 | 本次检出的 Git 提交 |
-| ZIP 最外层目录 | `ElementCorridor/` |
-| Release 标签 | `build-` 加完整提交 SHA |
-| Release 标题 | `ElementCorridor` 加提交 SHA 的前 7 位 |
-| 下载附件名 | `ElementCorridor.zip` |
-| 重跑相同提交 | 已有对应 Release 时，替换同名 ZIP 附件 |
-| 发布权限 | 工作流使用 GitHub 提供的 `GITHUB_TOKEN`，需要 `contents: write` |
+| [上传更新.cmd](<上传更新.cmd>) | 提交并推送仓库改动，不打包、不创建或更新 Release |
+| [发布新版本.cmd](<发布新版本.cmd>) | 上传已准备好的 ZIP 到新 Release，不提交或推送仓库改动 |
 
-在 GitHub Actions 页面选择 **Package project ZIP → Run workflow** 可以手动打包远程已有提交。本地未推送的修改不会进入这个包。
+已移除推送后自动发布的 GitHub Actions 工作流。推送本次配置更改后，后续推送将不会再自动创建 `build-提交SHA` 形式的 Release；已有 Release 保留。
 
-### 哪些内容会进入 ZIP
-
-当前 [.gitattributes](<.gitattributes>)通过 `export-ignore` 排除 `.gitattributes`、`.gitignore`、`.github`、根目录 README 及匹配的上传脚本。Git 自身的 `.git` 元数据不属于归档内容；本地 `dist/` 被 [.gitignore](<.gitignore>)忽略，也不会进入归档。
-
-试玩目录中的操作说明会随游戏保留。根目录中已提交的版本 ZIP **仍会进入自动发布包**，因此包中可能同时存在解压后的游戏文件和一份独立版本 ZIP。这是当前归档规则的实际结果；上传脚本不会自动删除旧版 ZIP，也不会只挑选最新版本。
-
-本地 ZIP 与远程 Release 附件都使用 `git archive` 生成。上传失败时，本地提交及已经生成的 ZIP 会保留；恢复连接或完成登录后重新运行脚本即可。
+发布附件就是选中的 ZIP 文件本身，不经过 `git archive` 重新打包。运行前请确认 ZIP 中包含完整游戏构建及依赖，具体参数见上方“直接将版本 ZIP 发布到新 Release”。原有 `dist/` 本地归档可以保留，但上传更新脚本不再生成或刷新它。
 
 ## 常见问题
 
@@ -266,7 +252,7 @@ git config --local --unset http.proxy
 
 ### 推送成功，但 Releases 还没有新的 ZIP
 
-推送成功只表示代码和文件已上传，自动发布仍需要时间。打开 [Actions](https://github.com/MaiXiang-LuoYu/ElementCorridor/actions)，检查对应提交的 **Package project ZIP** 任务。失败时查看具体步骤日志；修复后可以重新运行工作流。若失败步骤涉及创建 Release，请检查 Actions 是否启用及仓库是否允许工作流写入内容。
+这是预期行为：推送只更新仓库。需要发布时，将新版本 ZIP 放到脚本目录，运行 [发布新版本.cmd](<发布新版本.cmd>)；等待脚本显示发布成功及 Release 链接。
 
 ### GitHub 提示文件大于推荐的 50 MiB
 
