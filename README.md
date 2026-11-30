@@ -4,7 +4,7 @@
 
 ## 修改与上传
 
-1. 修改本目录中的 `元素回廊demo.html`（用浏览器打开可试玩）。上一级目录的同名文件是原始副本，修改它不会自动同步到本仓库。
+1. 在本目录更新试玩版文件夹或版本 ZIP。当前内容为 Unity 试玩版；上一级目录的文件不会自动同步到本仓库。
 2. 双击 `上传更新.cmd`，或运行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\上传更新.ps1`。
 3. 脚本提交本目录改动、生成 `dist/ElementCorridor.zip`，然后推送到 GitHub。首次使用可能需要按 Git 的提示登录 GitHub。
 4. 每次推送到 main 后，GitHub Actions 自动打包，并在 https://github.com/MaiXiang-LuoYu/ElementCorridor/releases 发布该次提交的 ZIP。可在 Actions 页面查看进度与错误。
