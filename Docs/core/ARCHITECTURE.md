@@ -1,4 +1,4 @@
-# 架构
+﻿# 架构
 
 一句话：`GameManager`（单例 MonoBehaviour）持有 `BattleManager`（纯逻辑）与 `UIManager`（代码搭界面），逻辑层通过事件通知表现层，界面每次状态变化就重建对象。
 
