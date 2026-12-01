@@ -15,7 +15,7 @@ namespace ElementCorridor.Editor
     public static class BuildGame
     {
         const string ScenePath = "Assets/Scenes/Main.unity";
-        const string ReleaseRoot = "F:/Unity/Release/元素回廊v0.06";
+        const string ReleaseRoot = "F:/Unity/Release/元素回廊v0.08";
         const string ExeName = "ElementCorridor.exe";
 
         [MenuItem("元素回廊/打包 Windows 试玩版")]
@@ -44,7 +44,7 @@ namespace ElementCorridor.Editor
                 throw new Exception("打包失败：" + s.result);
 
             File.WriteAllText(ReleaseRoot + "/操作说明.txt",
-                "元素回廊 v0.06 · 试玩版\r\n" +
+                "元素回廊 v0.08 · 试玩版\r\n" +
                 "========================\r\n\r\n" +
                 "启动方式\r\n" +
                 "  双击 " + ExeName + " 即可直接开始游戏。\r\n" +
@@ -90,7 +90,7 @@ namespace ElementCorridor.Editor
         {
             PlayerSettings.productName = "元素回廊";
             PlayerSettings.companyName = "ElementCorridor";
-            PlayerSettings.bundleVersion = "0.06";
+            PlayerSettings.bundleVersion = "0.08";
             PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
             PlayerSettings.defaultScreenWidth = 1920;
             PlayerSettings.defaultScreenHeight = 1080;

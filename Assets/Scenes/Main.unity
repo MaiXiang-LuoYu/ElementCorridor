@@ -168,6 +168,7 @@ MonoBehaviour:
   ashText: {fileID: 0}
   roomText: {fileID: 0}
   worldLabel: {fileID: 0}
+  battleEnvironment: {fileID: 0}
   endTurnButton: {fileID: 0}
   bagButton: {fileID: 0}
   descToggleButton: {fileID: 0}

@@ -1,9 +1,17 @@
 param(
     [string]$Message = ("Update ElementCorridor " + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')),
-    [switch]$CheckOnly
+    [switch]$CheckOnly,
+    [switch]$NetworkCheckOnly,
+    [string]$Proxy
 )
+. (Join-Path $PSScriptRoot 'UploadNetwork.ps1')
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
+if ($CheckOnly -and $NetworkCheckOnly) { throw 'Choose either -CheckOnly or -NetworkCheckOnly.' }
+if ($NetworkCheckOnly) {
+    Invoke-AdaptiveUpload -ProbeOnly -ExplicitProxy $Proxy
+    return
+}
 
 # Check candidate files before staging or creating a commit.
 $candidates = @(git -c core.quotepath=false ls-files --cached --others --exclude-standard)
@@ -48,29 +56,5 @@ if ($LASTEXITCODE -eq 1) {
     throw 'Failed to inspect staged changes.'
 }
 
-# Retry temporary connection failures only; preserve authentication and rejection errors.
-$maxAttempts = 3
-for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
-    Write-Host "Upload attempt $attempt of $maxAttempts..."
-    $previousPreference = $ErrorActionPreference
-    try {
-        $ErrorActionPreference = 'Continue'
-        $pushOutput = @(git push -u origin main 2>&1)
-        $pushExitCode = $LASTEXITCODE
-    } finally {
-        $ErrorActionPreference = $previousPreference
-    }
-    $pushOutput | ForEach-Object { Write-Host "$_" }
-    if ($pushExitCode -eq 0) { break }
-    $networkFailure = ($pushOutput -join "`n") -match '(?i)Failed to connect|Could not connect to server|Could not resolve host|Could not resolve proxy|Connection timed out|Operation timed out|Connection reset|Recv failure|Send failure|remote end hung up unexpectedly|HTTP (502|503|504)'
-    if (-not $networkFailure) {
-        throw 'Upload failed. Your commit is saved locally. Check the authentication, certificate or remote rejection error above; automatic retries were stopped.'
-    }
-    if ($attempt -eq $maxAttempts) {
-        throw 'Cannot reach GitHub after 3 attempts. Your commit is saved locally. Check your network or proxy, then run this script again.'
-    }
-    Write-Host 'Temporary connection failure. Retrying shortly...'
-    Start-Sleep -Seconds (2 * $attempt)
-}
-Write-Host 'Repository updates uploaded successfully.'
+Invoke-AdaptiveUpload -ExplicitProxy $Proxy
 Write-Host 'To publish a version ZIP to Releases, run publish-release.ps1 separately.'

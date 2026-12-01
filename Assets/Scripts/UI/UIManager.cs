@@ -24,6 +24,7 @@ namespace ElementCorridor
         // 顶栏文本
         public Text ashText, roomText;
         public Text worldLabel;
+        public BattleEnvironment battleEnvironment;
 
         // 战斗按钮
         public Button endTurnButton, bagButton, descToggleButton;
@@ -138,6 +139,12 @@ namespace ElementCorridor
             Stretch(battle, new Vector2(0, 0), new Vector2(0, -56));
             battle.GetComponent<Image>().color = new Color(0.05f, 0.08f, 0.13f, 1f);
 
+            var environmentGo = new GameObject("BattleEnvironment", typeof(RectTransform), typeof(BattleEnvironment));
+            environmentGo.transform.SetParent(battle, false);
+            battleEnvironment = environmentGo.GetComponent<BattleEnvironment>();
+            Stretch(battleEnvironment.rectTransform);
+            battleEnvironment.transform.SetAsFirstSibling();
+
             worldLabel = MakeText("world", battle, 16);
             SetRect(worldLabel.rectTransform, 0, 1, 0, 1,
                 new Vector2(20, -62), new Vector2(620, -10));
@@ -145,24 +152,20 @@ namespace ElementCorridor
             worldLabel.color = new Color(0.96f, 0.78f, 0.42f);
             worldLabel.text = "";
 
-            // 敌人区域：屏幕右侧（怪物在右）
+            // 敌人区域：右侧背景的地面带。敌人由 GameManager 按远近手动排布，
+            // 不使用 HorizontalLayoutGroup，否则模型无法落到透视地面线上。
             var ec = NewPanel("Enemies", battle);
             enemyContainer = ec;
             SetRectStretch(ec,
-                new Vector2(0.50f, 0.34f), new Vector2(1f, 0.92f),
-                Vector2.zero, new Vector2(-36f, 0f));
+                new Vector2(0.42f, 0.20f), new Vector2(1f, 0.64f),
+                new Vector2(0f, 0f), new Vector2(-24f, 0f));
             ec.GetComponent<Image>().enabled = false;
-            var eh = ec.gameObject.AddComponent<HorizontalLayoutGroup>();
-            eh.childAlignment = TextAnchor.MiddleCenter;
-            eh.spacing = Ui.Px(20f);
-            eh.childControlWidth = false; eh.childControlHeight = false;
-            eh.childForceExpandWidth = false; eh.childForceExpandHeight = false;
 
-            // 玩家区域：屏幕左侧（角色在左）
+            // 玩家区域：左侧背景的前景地面。
             var pa = NewPanel("PlayerAnchor", battle);
             playerAnchor = pa;
             SetRectStretch(pa,
-                new Vector2(0.02f, 0.20f), new Vector2(0.32f, 0.58f),
+                new Vector2(0.03f, 0.18f), new Vector2(0.35f, 0.60f),
                 Vector2.zero, Vector2.zero);
             pa.GetComponent<Image>().enabled = false;
 

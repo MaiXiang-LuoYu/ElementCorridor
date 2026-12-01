@@ -240,6 +240,8 @@ namespace ElementCorridor
         void RefreshBattle()
         {
             BuildEnemies();
+            if (_ui.battleEnvironment != null)
+                _ui.battleEnvironment.SetWorld(_battle.world, _battle.isBossRoom);
             BuildHand();
             BuildPlayer();
             UpdateTopbar();
@@ -261,6 +263,33 @@ namespace ElementCorridor
                     : (e.isBoss ? database.bossData : database.FindEnemy(e.name));
                 ev.Init(this, e, data);
                 _enemyViews.Add(ev);
+            }
+            LayoutEnemiesOnGround();
+        }
+
+        void LayoutEnemiesOnGround()
+        {
+            if (_ui.enemyContainer == null || _enemyViews.Count == 0) return;
+
+            // Anchors are design pixels inside the right-side battlefield strip.
+            // Lower y means closer to the viewer: larger, lower silhouettes read as foreground.
+            int count = _enemyViews.Count;
+            float[] xSlots;
+            if (count == 1) xSlots = new[] { 0.68f };
+            else if (count == 2) xSlots = new[] { 0.43f, 0.77f };
+            else if (count == 3) xSlots = new[] { 0.25f, 0.55f, 0.83f };
+            else xSlots = new[] { 0.16f, 0.38f, 0.60f, 0.82f };
+
+            float width = _ui.enemyContainer.rect.width / Mathf.Max(Ui.S, 0.01f);
+            float height = _ui.enemyContainer.rect.height / Mathf.Max(Ui.S, 0.01f);
+            for (int i = 0; i < count; i++)
+            {
+                float slot = xSlots[Mathf.Min(i, xSlots.Length - 1)];
+                float depth = count == 1 ? 0.98f : (i % 2 == 0 ? 0.78f : 0.96f);
+                float y = Mathf.Lerp(height * 0.57f, height * 0.08f, depth);
+                float x = Mathf.Lerp(-width * 0.42f, width * 0.42f, slot);
+                float scale = Mathf.Lerp(0.70f, 1.02f, depth);
+                _enemyViews[i].SetBattlePlacement(new Vector2(x, y), scale);
             }
         }
 
@@ -287,6 +316,11 @@ namespace ElementCorridor
                 go.transform.SetParent(_ui.playerAnchor, false);
                 _playerView = go.AddComponent<PlayerView>();
                 _playerView.Init(_battle.player);
+                var playerRt = (RectTransform)_playerView.transform;
+                playerRt.anchorMin = new Vector2(0.5f, 0f);
+                playerRt.anchorMax = new Vector2(0.5f, 0f);
+                playerRt.pivot = new Vector2(0.5f, 0f);
+                playerRt.anchoredPosition = Vector2.zero;
                 if (database.playerPortrait != null)
                     _playerView.SetPortrait(database.playerPortrait);
             }
@@ -831,21 +865,10 @@ namespace ElementCorridor
         // ===== 背包 =====
         void OpenBag()
         {
+            if (_battle == null || _busy || DeckBagView.IsOpen) return;
             _sfx.Click();
-            var overlay = new GameObject("BagOverlay", typeof(RectTransform), typeof(Image), typeof(Button));
-            overlay.transform.SetParent(_ui.canvas.transform, false);
-            var img = overlay.GetComponent<Image>();
-            img.color = new Color(0.03f, 0.05f, 0.09f, 0.96f);
-            Stretch((RectTransform)overlay.transform);
-            var t = new GameObject("bagtext", typeof(Text));
-            t.transform.SetParent(overlay.transform, false);
-            var txt = t.GetComponent<Text>();
-            txt.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            Ui.TagFont(txt, 20);
-            txt.alignment = TextAnchor.MiddleCenter;
-            txt.text = _battle != null ? _battle.deck.DeckText() : "卡池为空";
-            Stretch(txt.rectTransform);
-            overlay.GetComponent<Button>().onClick.AddListener(() => Destroy(overlay));
+            ClearSelection();
+            DeckBagView.Open(_battle.deck.deck, database, _ui.canvas.transform);
         }
 
         // ===== 简介切换 =====

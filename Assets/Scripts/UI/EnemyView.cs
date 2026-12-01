@@ -1,6 +1,6 @@
 // ============================================================
 // EnemyView.cs —— 敌人视图（UGUI），对应敌人实体 + 行动预告
-// 立绘可用 EnemyData.sprite；无则用色块占位。点击选中为目标。
+// 透明3D小模型，点击选中为目标；下方保留原状态与行动预告。
 // ============================================================
 using System.Collections;
 using System.Text;
@@ -16,15 +16,16 @@ namespace ElementCorridor
         public EnemyData data;
 
         GameManager _gm;
-        Image _portrait;
+        BattleActorModel _model;
         Text _name;
         Text _tag;
         Image _hpFill;
         Text _hpText;
         Text _intent;
         Text _marks;
-        GameObject _sel;
         bool _dead;
+        float _battleScale = 1f;
+        float _userScale = 1f;
 
         public void Init(GameManager gm, EnemyState e, EnemyData d)
         {
@@ -35,83 +36,56 @@ namespace ElementCorridor
             Refresh();
         }
 
-        // 受击动画：立绘闪白 + 抖动
         public void PlayHit()
         {
-            StartCoroutine(HitRoutine());
+            if (_model != null) _model.PlayHit();
         }
 
-        IEnumerator HitRoutine()
-        {
-            if (_portrait == null) yield break;
-            var baseCol = _portrait.color;
-            var baseScale = _portrait.transform.localScale;
-            _portrait.color = Color.white;
-            _portrait.transform.localScale = baseScale * 1.12f;
-            yield return new WaitForSeconds(0.06f);
-            _portrait.color = baseCol;
-            _portrait.transform.localScale = baseScale * 0.94f;
-            yield return new WaitForSeconds(0.05f);
-            _portrait.transform.localScale = baseScale;
-        }
-
-        // 施法/前冲动画
         public void PlayCast()
         {
-            StartCoroutine(CastRoutine());
-        }
-
-        IEnumerator CastRoutine()
-        {
-            if (_portrait == null) yield break;
-            var baseScale = _portrait.transform.localScale;
-            _portrait.transform.localScale = baseScale * 1.08f;
-            yield return new WaitForSeconds(0.08f);
-            _portrait.transform.localScale = baseScale;
+            if (_model != null) _model.PlayCast();
         }
 
         void Build()
         {
             var rt = (RectTransform)transform;
-            rt.sizeDelta = Ui.V(180, 240);
+            rt.sizeDelta = Ui.V(190, 260);
 
             var bg = gameObject.GetComponent<Image>();
             if (bg == null) bg = gameObject.AddComponent<Image>();
-            bg.color = new Color(0.08f, 0.11f, 0.18f, 0.35f);
+            bg.color = new Color(0.08f, 0.11f, 0.18f, 0f);
             bg.raycastTarget = true;
 
-            _intent = TopText("intent", -10, 160, 20, 13, TextAnchor.MiddleCenter);
+            _intent = TopText("intent", -10, 164, 18, 12, TextAnchor.MiddleCenter);
             _intent.color = new Color(1f, 0.48f, 0.48f);
             _intent.fontStyle = FontStyle.Bold;
 
-            // 立绘
-            var pgo = new GameObject("portrait", typeof(Image));
-            pgo.transform.SetParent(transform, false);
-            _portrait = pgo.GetComponent<Image>();
-            _portrait.raycastTarget = false;
-            var prt = (RectTransform)pgo.transform;
-            prt.anchorMin = new Vector2(0.5f, 1f); prt.anchorMax = new Vector2(0.5f, 1f);
-            prt.pivot = new Vector2(0.5f, 1f);
-            prt.anchoredPosition = Ui.V(0, -32);
-            prt.sizeDelta = Ui.V(118, 118);
-
-            _name = TopText("name", -152, 160, 18, 14, TextAnchor.MiddleCenter);
-            _name.fontStyle = FontStyle.Bold;
-            _tag = TopText("tag", -170, 160, 14, 10, TextAnchor.MiddleCenter);
-            _tag.fontStyle = FontStyle.Bold;
-            _marks = TopText("marks", -186, 160, 16, 11, TextAnchor.MiddleCenter);
-
-            // 血条
+            // Compact health bar sits just above the creature's head.
             var hbar = new GameObject("hpbar", typeof(Image));
             hbar.transform.SetParent(transform, false);
             var hb = hbar.GetComponent<Image>();
-            hb.color = new Color(0.12f, 0.14f, 0.2f, 1f);
+            hb.color = new Color(0.12f, 0.14f, 0.2f, 0.95f);
             hb.raycastTarget = false;
             var hbrt = (RectTransform)hbar.transform;
             hbrt.anchorMin = new Vector2(0.5f, 1f); hbrt.anchorMax = new Vector2(0.5f, 1f);
             hbrt.pivot = new Vector2(0.5f, 1f);
-            hbrt.anchoredPosition = Ui.V(0, -208);
-            hbrt.sizeDelta = Ui.V(160, 16);
+            hbrt.anchoredPosition = Ui.V(0, -32);
+            hbrt.sizeDelta = Ui.V(86, 8);
+
+            EnemyRole role = state.isBoss ? EnemyRole.Boss : state.elite ? EnemyRole.Elite : state.role;
+            _model = BattleActorModel.Create(rt, false, state.faction, role);
+            var prt = (RectTransform)_model.transform;
+            prt.anchorMin = new Vector2(0.5f, 1f); prt.anchorMax = new Vector2(0.5f, 1f);
+            prt.pivot = new Vector2(0.5f, 1f);
+            prt.anchoredPosition = Ui.V(0, -44);
+            prt.sizeDelta = Ui.V(148, 146);
+
+            // Identity and status stay below the model, separated from the overhead health bar.
+            _name = TopText("name", -192, 174, 17, 13, TextAnchor.MiddleCenter);
+            _name.fontStyle = FontStyle.Bold;
+            _tag = TopText("tag", -210, 174, 13, 9, TextAnchor.MiddleCenter);
+            _tag.fontStyle = FontStyle.Bold;
+            _marks = TopText("marks", -225, 178, 16, 10, TextAnchor.MiddleCenter);
 
             var fgo = new GameObject("fill", typeof(Image));
             fgo.transform.SetParent(hbar.transform, false);
@@ -123,30 +97,29 @@ namespace ElementCorridor
             frt.offsetMin = Vector2.zero; frt.offsetMax = Vector2.zero;
             frt.pivot = new Vector2(0f, 0.5f);
 
-            _hpText = TopText("hptext", -208, 160, 16, 10, TextAnchor.MiddleCenter);
+            _hpText = TopText("hptext", -20, 90, 12, 9, TextAnchor.MiddleCenter);
             _hpText.color = Color.white;
 
-            // 选中框
-            _sel = new GameObject("sel", typeof(Image));
-            _sel.transform.SetParent(transform, false);
-            var si = _sel.GetComponent<Image>();
-            // Outline draws around an invisible center instead of covering the portrait.
-            si.color = Color.clear;
-            si.raycastTarget = false;
-            var outline = _sel.AddComponent<Outline>();
-            outline.effectColor = new Color(0.96f, 0.78f, 0.42f, 0.85f);
-            outline.effectDistance = Ui.V(2, -2);
-            outline.useGraphicAlpha = false;
-            var srt = (RectTransform)_sel.transform;
-            srt.anchorMin = Vector2.zero; srt.anchorMax = Vector2.one;
-            srt.offsetMin = Ui.V(-3, -3); srt.offsetMax = Ui.V(3, 3);
-            _sel.SetActive(false);
             ApplyScale(Ui.EnemyScale);
+        }
+
+        public void SetBattlePlacement(Vector2 anchoredPosition, float depthScale)
+        {
+            var rt = (RectTransform)transform;
+            rt.anchoredPosition = Ui.V(anchoredPosition);
+            _battleScale = Mathf.Clamp(depthScale, 0.62f, 1.08f);
+            ApplyCombinedScale();
         }
 
         public void ApplyScale(float scale)
         {
-            transform.localScale = Vector3.one * Mathf.Clamp(scale, 0.8f, 1.15f);
+            _userScale = Mathf.Clamp(scale, 0.8f, 1.15f);
+            ApplyCombinedScale();
+        }
+
+        void ApplyCombinedScale()
+        {
+            transform.localScale = Vector3.one * (_battleScale * _userScale);
         }
 
         Text TopText(string n, int y, int w, int h, int size, TextAnchor anchor)
@@ -171,17 +144,7 @@ namespace ElementCorridor
         public void Refresh()
         {
             if (_dead) return;
-            // 立绘
-            if (data != null && data.sprite != null)
-            {
-                _portrait.sprite = data.sprite;
-                _portrait.color = state.stunned > 0 ? new Color(0.55f, 0.82f, 1f) : Color.white;
-            }
-            else
-            {
-                _portrait.sprite = null;
-                _portrait.color = state.stunned > 0 ? new Color(0.45f, 0.72f, 0.95f) : PortraitColor();
-            }
+            if (_model != null) _model.SetFrozen(state.stunned > 0);
 
             _name.text = state.name;
             _name.color = Color.white;
@@ -204,7 +167,7 @@ namespace ElementCorridor
 
         public void SetSelected(bool s)
         {
-            _sel.SetActive(s);
+            if (_model != null) _model.SetSelected(s);
         }
 
         string IntentText()
@@ -247,14 +210,6 @@ namespace ElementCorridor
             return sb.ToString();
         }
 
-        Color PortraitColor()
-        {
-            Color c = EnemyMeta.FactionColor(state.faction);
-            if (state.isBoss) return Color.Lerp(c, Color.white, 0.25f);
-            if (state.elite) return Color.Lerp(c, Color.black, 0.2f);
-            return Color.Lerp(c, Color.black, 0.35f);
-        }
-
         public void ShowDead()
         {
             if (_dead) return;
@@ -264,7 +219,7 @@ namespace ElementCorridor
             cg.alpha = 0.22f;
             cg.blocksRaycasts = false;
             if (_intent != null) _intent.text = "";
-            if (_sel != null) _sel.SetActive(false);
+            if (_model != null) _model.SetVisible(false);
             StartCoroutine(DeadRoutine(cg));
         }
 
