@@ -1,229 +1,181 @@
 # 元素回廊 · ElementCorridor
 
-《元素回廊 · 失落织廊者》是一款纯单机离线 2D 暗黑奇幻元素构筑 Roguelite 卡牌游戏。本仓库保存当前 **V2.1 重构版**全部源码、美术素材与无头验证套件，并保留 **Windows 64 位原生桌面端**一键构建脚本；原版 V1（v0.08–v0.11）工程与历史文档完整归档于 [`legacy-v1/`](legacy-v1/)。
+一款暗黑奇幻风格的单机 Roguelite 元素构筑卡牌游戏。  
+在悬浮于虚空的古石长廊中醒来，以脚下的三段元素地脉为武器，推拉敌人破招、引爆化学连锁，并在提灯残响「琳」的陪伴下穿越三幕回廊，逐步揭开百年前那场封印的真相。
 
-当前版本为 **V2.1（原生 WebView2 桌面端 + 纯 C# 领域内核）**。游戏围绕**「脚下的回廊，就是你的武器」**展开——玩家通过点击或拖拽手牌在三段活体走廊中推拉敌人破招、浸染地脉并触发元素化学连锁；首次启动提供 30 秒交互式序章实战教学，随三幕守关领主与提灯残响「琳」逐步揭开百年封印真相。余烬、法杖解锁、蚀刻难度与「回廊记忆册」会自动保存在本机。
+[下载最新试玩版](https://github.com/MaiXiang-LuoYu/ElementCorridor/releases/latest) · [游玩指南](#基本操作) · [本地构建与测试](#本地构建与测试) · [反馈问题](https://github.com/MaiXiang-LuoYu/ElementCorridor/issues)
 
-[下载发布包](https://github.com/MaiXiang-LuoYu/ElementCorridor/releases) · [反馈问题](https://github.com/MaiXiang-LuoYu/ElementCorridor/issues)
+<p align="center">
+  <img src="DesktopApp/web/assets/corridor_bg.jpg" alt="元素回廊场景" width="100%" />
+</p>
 
-> 本仓库采用**纯 C# 领域内核（零 Unity 依赖）+ 原生 Windows WebView2 桌面壳**双端复用架构。游玩与本地编译均**无需安装 Unity**；游戏核心 `Assets/_Project/Scripts/Domain/` 同时兼容 Unity 6（`6000.6.7f1` / URP 2D）。旧版 V1 开发者文档与原工程归档见 [`legacy-v1/Docs/README.md`](legacy-v1/Docs/README.md)。
+<p align="center">
+  <img src="DesktopApp/web/assets/card_fire.jpg" alt="火元素法术" width="23.5%" />
+  <img src="DesktopApp/web/assets/card_ice.jpg" alt="冰元素法术" width="23.5%" />
+  <img src="DesktopApp/web/assets/card_thunder.jpg" alt="雷元素法术" width="23.5%" />
+  <img src="DesktopApp/web/assets/card_wind.jpg" alt="风元素法术" width="23.5%" />
+</p>
 
 ## 目录
 
-- [核心玩法与剧情亮点](#核心玩法与剧情亮点)
+- [游戏特色](#游戏特色)
+- [法杖流派与三幕回廊](#法杖流派与三幕回廊)
 - [下载与启动](#下载与启动)
 - [运行环境](#运行环境)
 - [基本操作](#基本操作)
 - [存档与本机数据](#存档与本机数据)
-- [仓库结构](#仓库结构)
-- [技术与开发说明](#技术与开发说明)
-- [维护、构建与版本发布](#维护构建与版本发布)
+- [项目架构与仓库结构](#项目架构与仓库结构)
+- [本地构建与测试](#本地构建与测试)
 - [常见问题](#常见问题)
 - [反馈与使用说明](#反馈与使用说明)
 
-## 核心玩法与剧情亮点
+## 游戏特色
 
-- **唯一核心卖点：三段活体走廊 × 位移破招 × 染地传导**
-  - 战场由**前廊（近战）/ 中廊（交锋）/ 终廊（施法）**三段可浸染石板构成，敌人意图与所处廊段强绑定：击退前排蓄力重击手使其当场破招降级，牵引后排施法者进前廊打断吟唱并附加破绽。
-  - **四法则元素化学（附着 / 引爆 / 传导 / 相冲）**：例如冰火相冲触发「骤雾」将石板化作导电「水洼」，再劈出雷系法术让闪电顺水面瞬间传导贯穿整段走廊；精英与领主自带破冰抗寒机制，杜绝无脑永冻。
-- **零偏差意图预览与单步撤回**：悬停目标时由 C# 干跑模拟器实时推演精确扣血、必杀标记、位移破招与化学连锁；未翻开隐藏抽牌信息的出牌支持一键 `Z` 单步撤回。
-- **30 秒交互式序章教学**：首次打开自动进入序章实战，3 步高亮引导直接上手「疾风推斥破招 → 冰火相冲化水洼 → 水雷传导清场」，随时可跳过或在主界面重温。
-- **反转叙事与回廊记忆册**：失忆的「织廊者」在提灯残响「琳」的陪伴下穿越三幕回廊，随领主对话与局外余烬记忆逐步拼出百年封印的真相，并在终焉之门亲手决定双结局走向。
+- **活体三段走廊 × 位移破招**  
+  战场分为**前廊（近战）、中廊（交锋）、终廊（施法）**三段符文石板，敌人的攻击意图与站位直接挂钩：将前排蓄力重劈的重甲守卫击退至中廊，可当场打断重击并使其意图降级；将后排远程施法者牵引至前廊，则会打断吟唱并施加破绽。
+- **地脉浸染 × 四法则元素化学**  
+  石板可被浸染为焦土、水洼、霜径、毒沼与雷域，与敌人身上的灼烧、寒意、蚀毒、感电等印记产生**附着、引爆、传导、相冲**四类涌现连锁。例如冰火相冲触发「骤雾」将焦土化为水洼，再以落雷沿水面导电贯穿整段走廊；精英与领主具备抗寒破冰机制，保持高策略对抗。
+- **精准战术预演与单步撤回**  
+  选牌悬停目标时即时推演精确伤害、必杀提示、位移落点与破招结果；在未翻开抽牌等隐藏信息前支持一键单步撤回，减少误操作成本。
+- **序章实战引导与多结局记忆**  
+  首次进入游戏由提灯残响「琳」带来 30 秒三步实战引导，边打边懂核心机制。三幕领主均配有进场与二阶段叙事演出，每次探索或化作余烬都会推进「回廊记忆册」碎片收集，并在通关终焉之门后由玩家亲手抉择结局。
+
+## 法杖流派与三幕回廊
+
+### 四把可选法杖
+
+| 法杖 | 定位 | 初始生命 | 专属被动 | 解锁条件 |
+| --- | --- | --- | --- | --- |
+| **炽燃权杖** | 纯火浸染 · 焦土爆燃 | 82 | 每场战斗开始时，自动将前廊浸染为焦土（2 回合） | 默认解锁 |
+| **霜雷棱镜** | 冰水铺场 · 雷电传导 | 80 | 触发「骤雾」或雷系传导时，获得 4 点护幕 | 默认解锁 |
+| **瘴风提灯** | 位移推拉 · 毒沼扩散 | 78 | 每回合首次位移敌人时，对其施加 1 层蚀毒 | 40 局外余烬 |
+| **圣辉星盘** | 异色回响 · 圣痕续航 | 80 | 触发「流转回响」时，额外回复 5 点生命 | 60 局外余烬 |
+
+### 三幕挑战与难度成长
+
+| 幕次 | 场景主题 | 守关领主 | 局内节点 |
+| --- | --- | --- | --- |
+| 第 1 幕 | 火之回廊 | 焚誓者 · 炽焰领主 | 常规战、地脉奇遇、精英战、回廊驿站、熔炉营地 |
+| 第 2 幕 | 水雷回廊 | 失律者 · 霆狱领主 | 自由分支选门，根据起手前廊地脉规划路线 |
+| 第 3 幕 | 暗影终廊 | 守望者 · 终焉之主 | 通关解锁更高**蚀刻难度（0–10）**与终章抉择 |
 
 ## 下载与启动
 
-### 方式一：从 GitHub Releases 下载试玩包
+1. 前往 [Releases 页面](https://github.com/MaiXiang-LuoYu/ElementCorridor/releases/latest)，在 **Assets** 中下载最新 Windows 试玩包（如 `元素回廊v2.1.zip`）。
+2. 将压缩包**完整解压**到独立文件夹。
+3. 进入解压目录，双击 `ElementCorridorV2.exe` 即可开始游戏。
 
-1. 打开 [Releases 页面](https://github.com/MaiXiang-LuoYu/ElementCorridor/releases)。
-2. 选择需要的发布记录，在 **Assets** 中下载该版本的 ZIP 附件。
-3. 完整解压 ZIP 到独立目录。
-4. 双击目录中的 `ElementCorridorV2.exe` 直接启动。
-
-**请完整解压后启动，并保留程序旁的所有运行依赖。** 不能只复制单个 EXE，也不要在压缩软件预览窗口中直接运行。`Microsoft.Web.WebView2.Core.dll`、`Microsoft.Web.WebView2.WinForms.dll`、`WebView2Loader.dll` 与 `web/` 目录需要随 `ElementCorridorV2.exe` 一起保留。
-
-### 方式二：从本仓库源码一键构建（无需安装 Unity）
-
-在仓库根目录打开 PowerShell，运行构建脚本即可在约 3 秒内编译出完整可双击运行的桌面客户端：
-
-```powershell
-# 1. 编译纯 C# 内核与原生桌面宿主，并自动打包资源到 .\Release\
-powershell -NoProfile -ExecutionPolicy Bypass -File .\Tools\BuildDesktopExe.ps1
-
-# 2. 直接启动游戏
-.\Release\ElementCorridorV2.exe
-```
+> 请保持 `ElementCorridorV2.exe` 与同级目录下的 DLL 文件及 `web/` 文件夹完整共存；不要只单独复制 EXE，也不要在压缩软件预览窗口中直接双击运行。
 
 ## 运行环境
 
-| 项目 | 当前版本（V2.1）说明 |
+| 项目 | 说明 |
 | --- | --- |
-| 操作系统 | Windows 10 / Windows 11，64 位 |
-| 程序架构 | Windows x86-64（依赖系统内置 .NET Framework 4.x 与 Edge WebView2 Runtime） |
-| 建议分辨率 | 1920 × 1080（窗口默认 1440 × 860，最低支持 1120 × 680） |
-| 显示方式 | 原生独立窗口启动，支持 `F11` 一键无边框全屏切换 |
-| 主要输入方式 | 鼠标（点击 / 拖拽出牌），辅以快捷键 |
-| Unity 编辑器 / SDK | 游玩与本地编译 `ElementCorridorV2.exe` 均**无需安装** |
-| 联网与账号 | 纯单机离线，无需联网，无任何微软/外部账号登录弹窗 |
-| 其他平台 | 当前构建脚本仅面向 Windows x64，未提供 macOS、Linux、Android 或纯网页版 |
+| 操作系统 | Windows 10 / Windows 11（64 位） |
+| 程序架构 | Windows x86-64（依赖系统内置 WebView2 Runtime） |
+| 建议分辨率 | 1920 × 1080（默认窗口 1440 × 860，最低 1120 × 680） |
+| 显示方式 | 独立窗口启动，支持 `F11` 无边框全屏切换 |
+| 体积 | 完整解压约 **10.2 MiB** |
+| 网络要求 | 纯单机离线游玩，无需联网 |
 
-完整打包后的 `Release/` 目录约 **10.2 MiB**（含全部暗黑哥特手绘卡牌插画、角色立绘与 WebView2 运行库）。目前没有经过系统测定的最低 CPU、内存、显卡或帧率指标，因此这里不列出未经验证的硬件配置。
+目前未测定最低 CPU、内存与显卡门槛，因此不列出未经实测的硬件配置。
 
 ## 基本操作
 
-| 操作 | 使用方式 |
+| 操作 | 方式 |
 | --- | --- |
-| 点击出牌 | 鼠标左键点击手牌选中，悬停查看精准预览后点击目标敌人或廊段出牌 |
-| 拖拽出牌 | 按住手牌直接拖到目标敌人、目标廊段或战场上方松手释放 |
-| 取消选牌 | 鼠标右键、点击战场空白处，或按 `Esc` 取消当前选中卡牌 |
-| 快捷选牌 | 按数字键 `1`–`9` 快速选中对应手牌 |
-| 单步撤回 | 按 `Z` 或点击右侧「撤回」按钮（未触发隐藏抽牌信息前可用） |
-| 结束回合 | 点击右侧「结束回合」按钮，或按 `E` / `空格` |
-| 查看牌堆 | 点击下方按钮或按 `D`（抽牌堆）/ `A`（弃牌堆），顶部可查看完整牌组 |
-| 切换全屏 | 按 `F11` 或在设置菜单中点击「切换全屏」 |
-| 设置与暂停 | 按 `Esc` 打开菜单，支持调节音效/BGM 音量、静音、演出速度（1.0x/1.5x/2.0x） |
-
-建议首次游玩直接体验 30 秒序章教学，熟悉位移破招与染地传导后再自由选择 4 把流派法杖、蚀刻难度（0–10）或自定义种子挑战三幕回廊。
+| 点击出牌 | 左键点击手牌选中，悬停查看精准预览后点击目标敌人或廊段 |
+| 拖拽出牌 | 按住手牌直接拖至目标敌人、廊段或战场上方松手释放 |
+| 取消选牌 | 右键、点击战场空白处，或按 `Esc` |
+| 快捷选牌 | 数字键 `1`–`9` |
+| 单步撤回 | 按 `Z` 或点击右侧「撤回」按钮 |
+| 结束回合 | 按 `E` / `空格`，或点击右侧「结束回合」按钮 |
+| 查看牌堆 | 按 `D`（抽牌堆）/ `A`（弃牌堆），或在顶部点击「牌组」 |
+| 全屏切换 | 按 `F11` 或在设置菜单中切换 |
+| 设置与暂停 | 按 `Esc` 打开菜单，支持音量调节、静音与 1.0x / 1.5x / 2.0x 演出倍速 |
 
 ## 存档与本机数据
 
-- **局外进度自动保存在本机**，包含：局外余烬、4 把法杖解锁状态、通关/游玩统计、最高蚀刻难度、序章完成状态以及「回廊记忆册」已解锁碎片。
-- 默认存档位置为 `%LOCALAPPDATA%\ElementCorridorV2\meta_save.json`（同时写入 `.bak` 原子备份防止意外断电损坏）；若系统目录不可写，会自动降级至程序同级的 `saves\meta_save.json`。
-- 启动参数支持 `--savedir=<路径>` 指定独立存档目录（便于测试与便携部署）。
-- 当前版本确认保存的是上述局外长期进度，**暂不承诺**进行中的单局战斗在强退后自动断点续关；暂无云存档或跨设备同步。
+- 局外余烬、法杖解锁、通关与局数统计、最高蚀刻难度、序章状态及「回廊记忆册」均自动保存在本机。
+- 默认存档路径：`%LOCALAPPDATA%\ElementCorridorV2\meta_save.json`（写入时自动生成 `.bak` 备份文件）；当系统目录不可写时自动回退到程序同级的 `saves\meta_save.json`。
+- 支持通过命令行参数 `--savedir=<路径>` 指定独立存档目录。
+- 当前版本自动保存上述局外长期进度，单局战斗中途强退不会恢复至该回合；暂无云存档与跨设备同步。
 
-## 仓库结构
+## 项目架构与仓库结构
+
+项目采用**核心逻辑与表现层彻底解耦**的三层架构：
+
+- **核心领域引擎（纯 C#）**：`Assets/_Project/Scripts/Domain/` 实现全部战斗结算、空间意图、四法则元素化学、零偏差干跑预览器、单步撤回与局内/局外流程。零外部引擎依赖，既可供桌面宿主直接编译，也兼容 Unity 6（`6000.6.7f1`）工程结构。
+- **原生桌面宿主（C# WinForms + Microsoft WebView2）**：`DesktopApp/Program.cs` 将核心引擎与本地回环通信服务编译为 64 位原生 `ElementCorridorV2.exe`，通过内嵌 WebView2 呈现游戏窗口与原生全屏控制。
+- **前端表现层（HTML5 / CSS3 / JavaScript / Canvas / Web Audio）**：`DesktopApp/web/` 负责手绘牌面渲染、透视走廊视觉、粒子与弹道特效、合成音效与剧情演出，本身不承担规则计算。
 
 ```text
 ElementCorridor/
-├─ Assets/
-│  └─ _Project/
-│     └─ Scripts/
-│        ├─ Domain/                  # 纯 C# 游戏规则内核（noEngineReferences: true，零 Unity 依赖）
-│        │  ├─ Core/                 # 枚举与确定性随机种子（SeededRng）
-│        │  ├─ Definitions/          # 效果原语、法杖/卡牌/核心/敌人完整目录（MvpCatalog）
-│        │  ├─ State/                # 战斗状态模型（含三段走廊、印记、回响槽、护盾）
-│        │  ├─ Rules/                # 战斗引擎、空间意图、四法则化学、零偏差预览模拟器
-│        │  └─ Run/                  # 局内路线/商店/营地/事件/序章/结局与局外进度状态机
-│        ├─ Data/                    # Unity ScriptableObject 桥接与本地 JSON 存档服务
-│        ├─ Editor/                  # Unity 编辑器校验与构建工具
-│        ├─ Presentation/            # Unity 表现层程序集边界（供后续 Unity 视图扩展）
-│        └─ Tests/EditMode/          # 16 项核心规则单元测试（NUnit / 无头双兼容）
+├─ Assets/_Project/Scripts/
+│  ├─ Domain/                  # 纯 C# 核心规则引擎（战斗、化学、空间意图、预览、局内流程）
+│  ├─ Data/                    # 数据桥接与本地 JSON 持久化
+│  ├─ Editor/                  # 编辑器数据校验与构建脚本
+│  ├─ Presentation/            # 表现层程序集边界
+│  └─ Tests/EditMode/          # 16 项核心规则单元测试
 ├─ DesktopApp/
-│  ├─ Program.cs                     # C# WinForms 原生窗口 + 内嵌 WebView2 + 本地回环 API 服务
-│  ├─ lib/                           # 官方 Microsoft WebView2 x64 分发依赖 DLL
-│  └─ web/                           # 前端渲染与交互层（HTML5 / CSS3 / 原生 JS / Canvas / Web Audio）
-│     ├─ index.html / styles.css     # 界面布局、暗金卡框与透视发光符文走廊样式
-│     ├─ app.js / story.js           # 零重建 60fps 交互状态同步、序章引导与全流程剧情剧本
-│     ├─ vfx.js / audio.js           # Canvas 粒子/弹道/震屏特效与 Web Audio 合成音效
-│     └─ assets/                     # 6 张 4:3 手绘卡牌插画、走廊背景与 7 张透明抠图角色立绘
+│  ├─ Program.cs               # WinForms + WebView2 原生桌面宿主
+│  ├─ lib/                     # Microsoft WebView2 x64 分发依赖
+│  └─ web/                     # 前端界面、VFX 特效、Web Audio 音效、剧情与美术资源
 ├─ Tools/
-│  ├─ BuildDesktopExe.ps1            # Windows x64 一键编译与打包脚本（输出到 Release/）
-│  ├─ RunVerification.ps1            # 无头一键验证脚本（16 项单测 + 1,200 局蒙特卡洛模拟）
-│  └─ HeadlessVerification.cs        # 命令行无头测试与蒙特卡洛平衡模拟入口
-├─ Packages/ & ProjectSettings/      # Unity 6 工程最小配置清单
-├─ legacy-v1/                        # 原版 V1（v0.08–v0.11）完整工程、文档与发布脚本归档
-├─ .gitattributes / .gitignore       # 换行规范与构建产物忽略规则（忽略 Release/、Tools/bin/、saves/）
+│  ├─ BuildDesktopExe.ps1      # Windows x64 一键编译与打包脚本（输出至 Release/）
+│  ├─ RunVerification.ps1      # 无头单元测试与 1,200 局蒙特卡洛平衡模拟脚本
+│  └─ HeadlessVerification.cs  # 自动化测试与蒙特卡洛验证入口
+├─ Packages/ & ProjectSettings/
+├─ legacy-v1/                  # 早期 v0.08–v0.11 Unity 原型与历史开发者文档归档
 └─ README.md
 ```
 
-## 技术与开发说明
+## 本地构建与测试
 
-本版本采用**「纯 C# 核心逻辑 + 原生桌面容器 + WebView 渲染界面」**的分层架构（思路类似 Tauri / 原生内核驱动的 WebView 桌面应用，但直接由 Windows 自带的 `.NET Framework` 编译器构建，零外部运行时安装负担）：
+### 1. 编译打包 Windows 客户端
 
-1. **核心游戏引擎（C#，无任何浏览器或 Unity 依赖）**
-   - 位于 `Assets/_Project/Scripts/Domain/`，所有战斗结算、伤害公式、空间位移破招、四法则化学、Boss 二阶段、真牌库循环、干跑预览、单步撤回与局外存档均在 C# 领域层完成。
-   - 全部 C# 源码刻意保持与 `.NET Framework 4.x` `csc.exe` 及 Unity 6 双向兼容，严格以 `/warn:4 /warnaserror` 编译。
-2. **原生 Windows 桌面宿主（C# WinForms + Microsoft Edge WebView2）**
-   - `DesktopApp/Program.cs` 将纯 C# 领域引擎与本地 `127.0.0.1` 轻量 HTTP/JSON 服务端直接编译进单个 64 位原生 `ElementCorridorV2.exe`（约 104 KB），并在原生窗口中嵌入官方 WebView2 控件渲染画面，禁用浏览器右键/缩放/快捷键，彻底避免调用外部浏览器触发账号登录弹窗。
-3. **前端渲染与交互表现层（HTML5 / CSS3 / 原生 JavaScript / Canvas / SVG / Web Audio）**
-   - `DesktopApp/web/` 仅负责视图渲染、手绘卡面展示、贝塞尔瞄准箭、Canvas 粒子弹道特效、合成音效与剧情对话框，**不参与任何规则判定**；鼠标悬停预览直接调用 C# `PreviewSimulator` 并在原地更新覆层，保证 60fps 流畅手感。
-4. **自动化质量校验（无需 Unity 即可运行）**
-   - 运行下方命令可编译并执行 **16 项领域单元测试**与 **4 把法杖 × 300 局 = 1,200 局完整三幕蒙特卡洛模拟**：
+在仓库根目录打开 PowerShell 运行：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Tools\BuildDesktopExe.ps1
+```
+
+构建完成后，完整可运行程序与依赖将输出至 `.\Release\`（约 10.2 MiB），直接双击 `.\Release\ElementCorridorV2.exe` 即可运行。
+
+### 2. 运行自动化规则测试与平衡模拟
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Tools\RunVerification.ps1
 ```
 
-## 维护、构建与版本发布
+该脚本会无头编译并执行 **16 项核心规则单元测试**，随后运行 **4 把法杖 × 300 局 = 1,200 局完整三幕蒙特卡洛模拟**，输出各法杖胜率、平均推进幕数与化学联动触发统计。
 
-### 准备工作
+### 3. 打包发布到 GitHub Releases
 
-- 安装 Git for Windows，并确保终端可运行 `git --version`。
-- 确认当前仓库已配置提交者身份（Git 提交身份与 GitHub 登录认证是两套独立设置）：
-
-```powershell
-git config user.name "你的名字"
-git config user.email "你的提交邮箱"
-```
-
-### 推荐开发与提交步骤
-
-1. 修改 `Assets/_Project/Scripts/Domain/` 或 `DesktopApp/` 源码。
-2. 运行规则单测与蒙特卡洛模拟，确认 16/16 通过、0 死锁 0 崩溃：
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\Tools\RunVerification.ps1
-   ```
-3. 运行桌面端编译脚本，确认 0 警告编译并通过本地双击试玩验证：
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\Tools\BuildDesktopExe.ps1
-   ```
-4. 检查变更并提交推送（`Release/`、`Tools/bin/`、`saves/` 已被 `.gitignore` 自动忽略，不要把二进制构建产物提交进 Git 历史）：
-   ```powershell
-   git status --short
-   git add --all
-   git commit -m "填写本次改动"
-   git push -u origin main
-   ```
-
-### 打包分发到 GitHub Releases
-
-仓库源码推送与 Releases 试玩包分发保持独立：
-
-1. 先运行 `.\Tools\BuildDesktopExe.ps1` 生成最新 `Release/` 目录。
-2. 将 `Release/` 目录压缩为独立 ZIP（例如 `ElementCorridor-v2.1-win64.zip`，压缩包内应包含 `ElementCorridorV2.exe`、3 个 WebView2 DLL 与完整 `web/` 目录）。
-3. 在 GitHub 仓库的 [Releases 页面](https://github.com/MaiXiang-LuoYu/ElementCorridor/releases) 新建版本并上传该 ZIP 附件（原版自动化发布脚本保留在 `legacy-v1/publish-release.ps1` 供参考）。
+`Release/`、`Tools/bin/` 与 `saves/` 均已加入 `.gitignore`，不随源码提交进 Git 历史。需要对外分发试玩包时，先运行 `BuildDesktopExe.ps1`，将 `Release/` 目录（附带 `操作说明.txt`）压缩为 ZIP，上传至 [GitHub Releases](https://github.com/MaiXiang-LuoYu/ElementCorridor/releases) 即可。
 
 ## 常见问题
 
-### 启动提示缺少 WebView2 Runtime 或无法打开画面
+### 启动时提示缺少 WebView2 Runtime 或白屏
 
-Windows 10/11 通常已预装 Microsoft Edge WebView2 Runtime。若精简版系统缺失该组件，请从微软官方安装 **Evergreen WebView2 Runtime (x64)**，并确认 `ElementCorridorV2.exe` 同级目录下完整保留了 `Microsoft.Web.WebView2.Core.dll`、`Microsoft.Web.WebView2.WinForms.dll`、`WebView2Loader.dll` 与 `web/` 文件夹。
+Windows 10/11 通常自带 Microsoft Edge WebView2 Runtime。若精简系统缺失该组件，可从微软官网安装 **Evergreen WebView2 Runtime (x64)**，并确认解压目录下 `ElementCorridorV2.exe` 旁完整保留了 3 个 WebView2 DLL 与 `web/` 目录。
 
 ### Windows 提示“已保护你的电脑”
 
-未签名独立构建在首次运行时可能触发 Windows SmartScreen 提示。确认来源为本仓库发布页或本地自编译产物后，可点击“更多信息”决定是否继续运行。
+未签名独立构建首次运行可能触发 SmartScreen 拦截。确认来源为本仓库 Releases 或本地自编译产物后，点击“更多信息”即可选择继续运行。
 
-### 推送报 `Connection was reset`、TLS 错误或连接超时
+### 推送代码时遇到网络超时或中文路径转义
 
-属于本机网络或代理问题，不代表本地提交丢失。按需查看或配置当前仓库代理（仅保存在本机 `.git/config`，不会上传）：
-
-```powershell
-git config --local --get http.proxy
-git config --local http.proxy http://127.0.0.1:你的代理端口
-# 恢复直连时：
-git config --local --unset http.proxy
-```
-
-### Git 日志里的中文文件名显示成 `\345\205…`
-
-这是 Git 对非 ASCII 路径的默认转义显示，执行以下命令即可在当前仓库直接显示中文：
-
-```powershell
-git config --local core.quotepath false
-```
-
-### 为什么不把 `Release/` 直接提交进 Git？
-
-频繁提交可执行文件与重复打包资源会使 Git 历史体积持续膨胀，且删除旧文件无法缩小历史体积。源码、美术原图与 WebView2 分发库均已保存在 `DesktopApp/` 中，任何人拉取代码后执行 `.\Tools\BuildDesktopExe.ps1` 即可 3 秒重建 `Release/`；面向普通玩家的免编译压缩包统一通过 GitHub Releases 分发。
+- 网络异常时可为本仓库配置本地代理（仅保存在 `.git/config`，不会上传）：`git config --local http.proxy http://127.0.0.1:端口`（取消代理用 `--unset`）。
+- 若 `git status` 中的中文路径显示为八进制转义，执行 `git config --local core.quotepath false` 即可正常显示中文。
 
 ## 反馈与使用说明
 
-请通过 [GitHub Issues](https://github.com/MaiXiang-LuoYu/ElementCorridor/issues) 反馈问题，并尽量附上：
+欢迎通过 [GitHub Issues](https://github.com/MaiXiang-LuoYu/ElementCorridor/issues) 反馈 Bug 或平衡建议，建议一并附上：
 
-- 版本号（如 `V2.1`）或对应 Release / 提交编号。
-- Windows 版本、屏幕分辨率，以及问题是否稳定复现。
-- 从启动游戏到问题发生的复现步骤（如在战斗中触发，建议一并附上该局的随机种子）。
-- 预期结果与实际结果。
-- 截图、报错文本；涉及进度异常时说明余烬、记忆册或法杖解锁的变化。
+- 版本号（如 `v2.1`）或对应提交编号；
+- Windows 版本、分辨率及是否稳定复现；
+- 复现步骤（战斗问题建议附上结算或开局时的随机种子）；
+- 预期结果、实际表现及截图/报错文本。
 
-当前仓库未提供许可证文件；使用、修改或再分发代码、素材及构建产物前，请联系项目维护者确认授权范围。
+当前仓库未附带开源许可证；使用、修改或再分发源码、美术素材及构建产物前，请联系项目维护者确认授权范围。
