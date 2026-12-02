@@ -61,7 +61,7 @@
 
 ## 下载与启动
 
-1. 前往 [Releases 页面](https://github.com/MaiXiang-LuoYu/ElementCorridor/releases/latest)，在 **Assets** 中下载最新 Windows 试玩包（如 `元素回廊v2.1.zip`）。
+1. 前往 [Releases 页面](https://github.com/MaiXiang-LuoYu/ElementCorridor/releases/latest)，在 **Assets** 中下载最新 Windows 试玩包（如 `ElementCorridor-v2.1-win64.zip`）。
 2. 将压缩包**完整解压**到独立文件夹。
 3. 进入解压目录，双击 `ElementCorridorV2.exe` 即可开始游戏。
 
