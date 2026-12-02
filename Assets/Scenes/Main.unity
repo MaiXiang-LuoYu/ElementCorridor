@@ -219,12 +219,7 @@ MonoBehaviour:
   settingsLayoutNameInput: {fileID: 0}
   settingsLayoutSaveButton: {fileID: 0}
   settingsLayoutResetButton: {fileID: 0}
-  settingsLayoutPlayerLeft: {fileID: 0}
-  settingsLayoutPlayerRight: {fileID: 0}
-  settingsLayoutEnemyLeft: {fileID: 0}
-  settingsLayoutEnemyRight: {fileID: 0}
-  settingsLayoutHandLeft: {fileID: 0}
-  settingsLayoutHandRight: {fileID: 0}
+  settingsLayoutEditButton: {fileID: 0}
   settingsLayoutHint: {fileID: 0}
 --- !u!114 &190870536
 MonoBehaviour:

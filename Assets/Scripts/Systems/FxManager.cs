@@ -29,6 +29,15 @@ namespace ElementCorridor
             _shakeRoot = root;
         }
 
+        // Canvas rebuilds destroy every pooled Image and animation target.
+        public void ReleaseUI()
+        {
+            StopAllCoroutines();
+            _pool.Clear();
+            fxLayer = null;
+            _shakeRoot = null;
+        }
+
         // ===== 屏幕震动 =====
         public void Shake(float amount, float duration)
         {

@@ -129,7 +129,7 @@ namespace ElementCorridor
         public void Refresh(bool detailMode)
         {
             var c = ElementMeta.GetColor(data.element);
-            var frame = _gm.database.GetFrame(data.element);
+            var frame = _gm != null && _gm.database != null ? _gm.database.GetFrame(data.element) : null;
             if (frame != null)
             {
                 _art.sprite = frame;

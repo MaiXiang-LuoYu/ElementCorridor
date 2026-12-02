@@ -56,7 +56,13 @@ namespace ElementCorridor
         {
             Ensure();
             int index = ActiveIndex;
-            _items[index] = new UILayoutPresetData { name = string.IsNullOrEmpty(name) ? "界面方案" : name.Trim(), player = player, enemies = enemies, hand = hand };
+            var updated = Copy(_items[index]);
+            updated.name = string.IsNullOrWhiteSpace(name) ? "界面方案" : name.Trim();
+            updated.player = player;
+            updated.enemies = enemies;
+            updated.hand = hand;
+            Clamp(updated);
+            _items[index] = updated;
             Save();
         }
 
@@ -67,9 +73,20 @@ namespace ElementCorridor
             if (slot == 0) item.player += delta;
             else if (slot == 1) item.enemies += delta;
             else item.hand += delta;
-            item.player = new Vector2(Mathf.Clamp(item.player.x, 0.08f, 0.42f), Mathf.Clamp(item.player.y, 0.2f, 0.72f));
-            item.enemies = new Vector2(Mathf.Clamp(item.enemies.x, 0.52f, 0.9f), Mathf.Clamp(item.enemies.y, 0.25f, 0.72f));
-            item.hand = new Vector2(Mathf.Clamp(item.hand.x, 0.2f, 0.8f), Mathf.Clamp(item.hand.y, 0.06f, 0.24f));
+            Clamp(item);
+        }
+
+        public static UILayoutPresetData Copy(UILayoutPresetData value)
+        {
+            return new UILayoutPresetData { name = value.name, player = value.player, enemies = value.enemies, hand = value.hand, handScale = value.handScale };
+        }
+
+        public static void Clamp(UILayoutPresetData item)
+        {
+            item.player = new Vector2(Mathf.Clamp(item.player.x, 0.16f, 0.84f), Mathf.Clamp(item.player.y, 0.22f, 0.77f));
+            item.enemies = new Vector2(Mathf.Clamp(item.enemies.x, 0.29f, 0.71f), Mathf.Clamp(item.enemies.y, 0.22f, 0.77f));
+            item.hand = new Vector2(Mathf.Clamp(item.hand.x, 0.28f, 0.72f), Mathf.Clamp(item.hand.y, 0.06f, 0.55f));
+            item.handScale = Mathf.Clamp(item.handScale, 0.5f, 1f);
         }
 
         public static void Reset()

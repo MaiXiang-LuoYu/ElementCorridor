@@ -57,9 +57,7 @@ namespace ElementCorridor
         public Dropdown settingsLayoutDropdown;
         public InputField settingsLayoutNameInput;
         public Button settingsLayoutSaveButton, settingsLayoutResetButton;
-        public Button settingsLayoutPlayerLeft, settingsLayoutPlayerRight;
-        public Button settingsLayoutEnemyLeft, settingsLayoutEnemyRight;
-        public Button settingsLayoutHandLeft, settingsLayoutHandRight;
+        public Button settingsLayoutEditButton;
         public Text settingsLayoutHint;
 
         public void Build()
@@ -81,7 +79,11 @@ namespace ElementCorridor
         /// <summary>分辨率/全屏变化后重建界面，使 Ui.S 重新按屏幕换算。</summary>
         public void RebuildAll()
         {
-            if (canvas != null) Destroy(canvas.gameObject);
+            if (canvas != null)
+            {
+                canvas.gameObject.SetActive(false);
+                Destroy(canvas.gameObject);
+            }
             canvas = null;
             shakeRoot = null;
             Build();
@@ -98,7 +100,12 @@ namespace ElementCorridor
             canvas = cgo.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceCamera;
             canvas.pixelPerfect = true;
-            var uiCam = FindFirstObjectByType<Camera>();
+            var uiCam = Camera.main;
+            if (uiCam == null)
+            {
+                foreach (var candidate in FindObjectsByType<Camera>(FindObjectsSortMode.None))
+                    if (candidate.targetTexture == null && candidate.gameObject.layer != 31) { uiCam = candidate; break; }
+            }
             if (uiCam != null)
             {
                 canvas.worldCamera = uiCam;
@@ -200,6 +207,7 @@ namespace ElementCorridor
             hc.GetComponent<RectTransform>().pivot = new Vector2(layout.hand.x, 0f);
             hc.GetComponent<Image>().enabled = false;
             hc.gameObject.AddComponent<HandFanLayout>();
+            BattleLayoutGeometry.Apply(playerAnchor, enemyContainer, handContainer, layout);
 
             // 特效层放在最上层（粒子/飘字不被敌人立绘遮挡；raycastTarget=false 不挡点击）
             var fx = NewPanel("FxLayer", battle);
@@ -478,20 +486,12 @@ namespace ElementCorridor
             SetRect(settingsLayoutResetButton.GetComponent<RectTransform>(), 1, 0.5f, 1, 0.5f,
                 new Vector2(-96, -20), new Vector2(-8, 20));
             StyleOptionButton(settingsLayoutResetButton);
-            var adjustRow = AddSettingsRow(panel, "位置微调", -370);
-            settingsLayoutPlayerLeft = MakeButton("主角‹", adjustRow);
-            settingsLayoutPlayerRight = MakeButton("主角›", adjustRow);
-            settingsLayoutEnemyLeft = MakeButton("敌人‹", adjustRow);
-            settingsLayoutEnemyRight = MakeButton("敌人›", adjustRow);
-            settingsLayoutHandLeft = MakeButton("卡牌‹", adjustRow);
-            settingsLayoutHandRight = MakeButton("卡牌›", adjustRow);
-            var adjustButtons = new[] { settingsLayoutPlayerLeft, settingsLayoutPlayerRight, settingsLayoutEnemyLeft, settingsLayoutEnemyRight, settingsLayoutHandLeft, settingsLayoutHandRight };
-            for (int i = 0; i < adjustButtons.Length; i++)
-            {
-                SetRect(adjustButtons[i].GetComponent<RectTransform>(), 0, 0.5f, 0, 0.5f,
-                    new Vector2(180 + i * 66, -18), new Vector2(240 + i * 66, 18));
-                StyleOptionButton(adjustButtons[i]);
-            }
+            var adjustRow = AddSettingsRow(panel, "可视化布局", -370);
+            settingsLayoutEditButton = MakeButton("打开模板战斗 · 拖动调整", adjustRow);
+            settingsLayoutEditButton.name = "EditBattleLayout";
+            SetRect(settingsLayoutEditButton.GetComponent<RectTransform>(), 1, 0.5f, 1, 0.5f,
+                new Vector2(-350, -20), new Vector2(-8, 20));
+            StyleOptionButton(settingsLayoutEditButton);
             settingsLayoutHint = MakeText("LayoutHint", panel, 12);
             SetRect(settingsLayoutHint.rectTransform, 0, 0.5f, 1, 0.5f,
                 new Vector2(26, -426), new Vector2(-26, -398));
@@ -767,7 +767,10 @@ namespace ElementCorridor
             if (settingsLayoutDropdown != null)
             {
                 var layouts = UILayoutSettings.Items;
-                if (settingsLayoutDropdown.options.Count != layouts.Count)
+                bool namesChanged = settingsLayoutDropdown.options.Count != layouts.Count;
+                for (int i = 0; !namesChanged && i < layouts.Count; i++)
+                    namesChanged = settingsLayoutDropdown.options[i].text != layouts[i].name;
+                if (namesChanged)
                 {
                     settingsLayoutDropdown.ClearOptions();
                     var names = new List<string>();
@@ -777,7 +780,7 @@ namespace ElementCorridor
                 settingsLayoutDropdown.SetValueWithoutNotify(UILayoutSettings.ActiveIndex);
                 settingsLayoutDropdown.RefreshShownValue();
                 settingsLayoutNameInput.SetTextWithoutNotify(UILayoutSettings.Active.name);
-                settingsLayoutHint.text = "方案会保存主角、敌人和卡牌码放位置；当前方案：" + UILayoutSettings.Active.name;
+                settingsLayoutHint.text = "在模板战斗中拖动主角、敌人和手牌，保存后生效 · " + UILayoutSettings.Active.name;
             }
         }
 

@@ -32,6 +32,10 @@ namespace ElementCorridor
         bool _busy;
         bool _bossJustKilled;
         bool _runEnded;
+        bool _settingsFromBattle;
+        bool _rebuildingUI;
+        BattleLayoutEditor _layoutEditor;
+        int _layoutEditorClosedFrame = -1;
 
         readonly List<EnemyView> _enemyViews = new List<EnemyView>();
         readonly List<CardView> _handViews = new List<CardView>();
@@ -92,12 +96,7 @@ namespace ElementCorridor
             _ui.settingsLayoutDropdown.onValueChanged.AddListener(SelectUILayout);
             _ui.settingsLayoutSaveButton.onClick.AddListener(SaveUILayout);
             _ui.settingsLayoutResetButton.onClick.AddListener(ResetUILayout);
-            _ui.settingsLayoutPlayerLeft.onClick.AddListener(() => NudgeUILayout(0, new Vector2(-0.02f, 0f)));
-            _ui.settingsLayoutPlayerRight.onClick.AddListener(() => NudgeUILayout(0, new Vector2(0.02f, 0f)));
-            _ui.settingsLayoutEnemyLeft.onClick.AddListener(() => NudgeUILayout(1, new Vector2(-0.02f, 0f)));
-            _ui.settingsLayoutEnemyRight.onClick.AddListener(() => NudgeUILayout(1, new Vector2(0.02f, 0f)));
-            _ui.settingsLayoutHandLeft.onClick.AddListener(() => NudgeUILayout(2, new Vector2(-0.02f, 0f)));
-            _ui.settingsLayoutHandRight.onClick.AddListener(() => NudgeUILayout(2, new Vector2(0.02f, 0f)));
+            _ui.settingsLayoutEditButton.onClick.AddListener(OpenLayoutEditor);
 
             _ui.endTurnButton.onClick.AddListener(OnEndTurn);
             _ui.bagButton.onClick.AddListener(OpenBag);
@@ -273,6 +272,7 @@ namespace ElementCorridor
                     ? e.source
                     : (e.isBoss ? database.bossData : database.FindEnemy(e.name));
                 ev.Init(this, e, data);
+                if (!e.IsAlive()) ev.ShowDead(true);
                 _enemyViews.Add(ev);
             }
             LayoutEnemiesOnGround();
@@ -282,26 +282,7 @@ namespace ElementCorridor
         {
             if (_ui.enemyContainer == null || _enemyViews.Count == 0) return;
 
-            // Anchors are design pixels inside the right-side battlefield strip.
-            // Lower y means closer to the viewer: larger, lower silhouettes read as foreground.
-            int count = _enemyViews.Count;
-            float[] xSlots;
-            if (count == 1) xSlots = new[] { 0.68f };
-            else if (count == 2) xSlots = new[] { 0.43f, 0.77f };
-            else if (count == 3) xSlots = new[] { 0.25f, 0.55f, 0.83f };
-            else xSlots = new[] { 0.16f, 0.38f, 0.60f, 0.82f };
-
-            float width = _ui.enemyContainer.rect.width / Mathf.Max(Ui.S, 0.01f);
-            float height = _ui.enemyContainer.rect.height / Mathf.Max(Ui.S, 0.01f);
-            for (int i = 0; i < count; i++)
-            {
-                float slot = xSlots[Mathf.Min(i, xSlots.Length - 1)];
-                float depth = count == 1 ? 0.98f : (i % 2 == 0 ? 0.78f : 0.96f);
-                float y = Mathf.Lerp(height * 0.57f, height * 0.08f, depth);
-                float x = Mathf.Lerp(-width * 0.42f, width * 0.42f, slot);
-                float scale = Mathf.Lerp(0.70f, 1.02f, depth);
-                _enemyViews[i].SetBattlePlacement(new Vector2(x, y), scale);
-            }
+            BattleLayoutGeometry.PlaceEnemies(_ui.enemyContainer, _enemyViews);
         }
 
         void BuildHand()
@@ -940,6 +921,7 @@ namespace ElementCorridor
         // ===== 设置 =====
         void OpenSettings()
         {
+            _settingsFromBattle = false;
             _sfx.Click();
             UpdateSettingsLabels();
             _ui.ShowOnly(_ui.settingsScreen);
@@ -947,21 +929,36 @@ namespace ElementCorridor
 
         void OpenSettingsFromPause()
         {
+            _settingsFromBattle = _battle != null && !_runEnded;
+            ClearSelection();
+            HideEnemyTooltip();
             _sfx.Click();
-            _ui.HideOverlay(_ui.pauseScreen);
             UpdateSettingsLabels();
             _ui.ShowOnly(_ui.settingsScreen);
         }
 
         void CloseSettings()
         {
+            if (_rebuildingUI || _layoutEditor != null) return;
             _sfx.Click();
-            if (_battle != null && !_runEnded)
+            if (_settingsFromBattle && _battle != null && !_runEnded)
             {
-                _ui.ShowOnly(_ui.pauseScreen);
-                return;
+                // Restore the underlying screen before returning to the pause overlay.
+                _ui.ShowOnly(_ui.battleScreen);
+                ApplyUILayout();
+                _ui.ShowOverlay(_ui.pauseScreen);
             }
-            _ui.ShowOnly(_ui.menuScreen);
+            else _ui.ShowOnly(_ui.menuScreen);
+            _settingsFromBattle = false;
+        }
+
+        void OpenLayoutEditor()
+        {
+            if (_rebuildingUI || _layoutEditor != null) return;
+            _sfx.Click();
+            _layoutEditor = BattleLayoutEditor.Open(_ui, database,
+                () => { ApplyUILayout(); UpdateSettingsLabels(); },
+                () => { _layoutEditor = null; _layoutEditorClosedFrame = Time.frameCount; });
         }
 
         void ToggleFullscreen()
@@ -1042,33 +1039,13 @@ namespace ElementCorridor
             UpdateSettingsLabels();
         }
 
-        void NudgeUILayout(int slot, Vector2 delta)
-        {
-            UILayoutSettings.NudgeActive(slot, delta);
-            ApplyUILayout();
-            _sfx.Click();
-            UpdateSettingsLabels();
-        }
-
         void ApplyUILayout()
         {
-            var layout = UILayoutSettings.Active;
-            if (_ui != null && _ui.handContainer != null)
-            {
-                var hand = _ui.handContainer;
-                hand.anchorMin = new Vector2(0.05f, 0f);
-                hand.anchorMax = new Vector2(0.95f, 0.30f);
-                hand.pivot = new Vector2(layout.hand.x, 0f);
-                hand.anchoredPosition = new Vector2(0f, Ui.Px((layout.hand.y - 0.13f) * 720f));
-            }
-            if (_ui != null && _playerView != null && _ui.playerAnchor != null)
-            {
-                _ui.playerAnchor.anchorMin = new Vector2(Mathf.Clamp(layout.player.x - 0.16f, 0f, 0.55f), Mathf.Clamp(layout.player.y - 0.22f, 0f, 0.45f));
-                _ui.playerAnchor.anchorMax = new Vector2(Mathf.Clamp(layout.player.x + 0.16f, 0.3f, 0.9f), Mathf.Clamp(layout.player.y + 0.21f, 0.45f, 0.95f));
-                _ui.playerAnchor.offsetMin = _ui.playerAnchor.offsetMax = Vector2.zero;
-            }
-            BuildHand();
+            if (_ui == null) return;
+            BattleLayoutGeometry.Apply(_ui.playerAnchor, _ui.enemyContainer, _ui.handContainer, UILayoutSettings.Active);
+            Canvas.ForceUpdateCanvases();
             LayoutEnemiesOnGround();
+            RefreshHandFanFocus();
         }
 
         void UpdateSettingsLabels()
@@ -1085,14 +1062,36 @@ namespace ElementCorridor
 
         IEnumerator RebuildUIRoutine()
         {
-            // 等一帧，让 Screen.SetResolution 生效后再按新屏幕尺寸换算。
+            if (_rebuildingUI) yield break;
+            _rebuildingUI = true;
+            // Wait for Screen.SetResolution and coalesce rapid resolution/fullscreen changes.
             yield return null;
-            _ui.RebuildAll();
-            _fx.SetShakeRoot(_ui.shakeRoot);
-            _fx.fxLayer = _ui.fxLayer;
-            BindButtons();
-            _ui.ShowOnly(_ui.settingsScreen);
-            UpdateSettingsLabels();
+            yield return null;
+            try
+            {
+                ClearSelection();
+                HideEnemyTooltip();
+                _enemyViews.Clear();
+                _handViews.Clear();
+                _playerView = null;
+                _fx.ReleaseUI();
+                _ui.RebuildAll();
+                _fx.SetShakeRoot(_ui.shakeRoot);
+                _fx.fxLayer = _ui.fxLayer;
+                BindButtons();
+                // RebuildAll destroys battle children as well as settings. Rehydrate the
+                // views from the existing battle model; never start a new room or turn.
+                if (_battle != null && !_runEnded)
+                {
+                    _ui.ShowOnly(_ui.battleScreen);
+                    Canvas.ForceUpdateCanvases();
+                    RefreshBattle();
+                }
+                UpdateAsh();
+                _ui.ShowOnly(_ui.settingsScreen);
+                UpdateSettingsLabels();
+            }
+            finally { _rebuildingUI = false; }
         }
 
         public void ShowEnemyTooltip(EnemyView view)
@@ -1136,7 +1135,7 @@ namespace ElementCorridor
             _ui.enemyTooltip.transform.SetAsLastSibling();
         }
 
-        public void HideEnemyTooltip(EnemyView view)
+        public void HideEnemyTooltip(EnemyView view = null)
         {
             if (_ui != null && _ui.enemyTooltip != null && _ui.enemyTooltip.activeSelf)
                 _ui.enemyTooltip.SetActive(false);
@@ -1337,6 +1336,8 @@ namespace ElementCorridor
 
         void Update()
         {
+            // An editor Escape must not also escape settings in the same frame.
+            if (_layoutEditor != null || Time.frameCount == _layoutEditorClosedFrame || _rebuildingUI) return;
             if (_battle != null && _ui != null && _ui.battleScreen != null
                 && _ui.battleScreen.activeInHierarchy && !_busy)
             {
@@ -1346,18 +1347,24 @@ namespace ElementCorridor
             {
                 if (_ui.settingsScreen != null && _ui.settingsScreen.activeSelf) { CloseSettings(); return; }
                 if (_ui.pauseScreen.activeSelf) { ClosePause(); }
-                else if (_battle != null && !_busy && _ui.battleScreen.activeSelf)
-                {
-                    _sfx.Click();
-                    _ui.ShowOverlay(_ui.pauseScreen);
-                }
+                else OpenPause();
             }
+        }
+
+        void OpenPause()
+        {
+            if (_battle == null || _busy || !_ui.battleScreen.activeSelf) return;
+            ClearSelection();
+            HideEnemyTooltip();
+            _sfx.Click();
+            _ui.ShowOverlay(_ui.pauseScreen);
         }
 
         void ClosePause()
         {
             _sfx.Click();
-            _ui.HideOverlay(_ui.pauseScreen);
+            if (_battle != null && !_runEnded) _ui.ShowOnly(_ui.battleScreen);
+            else _ui.ShowOnly(_ui.menuScreen);
         }
 
         // ===== 退出游戏（试玩版打包后可用）=====

@@ -15,7 +15,7 @@ namespace ElementCorridor.Editor
     public static class BuildGame
     {
         const string ScenePath = "Assets/Scenes/Main.unity";
-        const string ReleaseRoot = "F:/Unity/Release/元素回廊v0.10";
+        const string ReleaseRoot = "F:/Unity/Release/元素回廊v0.11";
         const string ExeName = "ElementCorridor.exe";
 
         [MenuItem("元素回廊/打包 Windows 试玩版")]
@@ -44,7 +44,7 @@ namespace ElementCorridor.Editor
                 throw new Exception("打包失败：" + s.result);
 
             File.WriteAllText(ReleaseRoot + "/操作说明.txt",
-                "元素回廊 v0.10 · 试玩版\r\n" +
+                "元素回廊 v0.11 · 试玩版\r\n" +
                 "========================\r\n\r\n" +
                 "启动方式\r\n" +
                 "  双击 " + ExeName + " 即可直接开始游戏。\r\n" +
@@ -59,7 +59,8 @@ namespace ElementCorridor.Editor
                 "  结束回合：右侧按钮\r\n" +
                 "  简介 / 详细：切换卡牌描述\r\n" +
                 "  卡池背包：左下角\r\n" +
-                "  Esc：暂停菜单（继续 / 重新开始 / 返回主界面）\r\n\r\n" +
+                "  Esc：暂停菜单（继续 / 设置 / 重新开始 / 返回主界面）\r\n" +
+                "  设置 → 打开模板战斗 · 拖动调整：拖动主角、敌人区域和手牌，保存后生效；Esc 取消\r\n\r\n" +
                 "存档\r\n" +
                 "  余烬与商店解锁会自动保存在本机，无需联网。\r\n");
 
@@ -92,7 +93,7 @@ namespace ElementCorridor.Editor
         {
             PlayerSettings.productName = "元素回廊";
             PlayerSettings.companyName = "ElementCorridor";
-            PlayerSettings.bundleVersion = "0.10";
+            PlayerSettings.bundleVersion = "0.11";
             PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
             PlayerSettings.defaultScreenWidth = 1920;
             PlayerSettings.defaultScreenHeight = 1080;

@@ -182,7 +182,7 @@ namespace ElementCorridor
             return sb.ToString();
         }
 
-        public void ShowDead()
+        public void ShowDead(bool immediate = false)
         {
             if (_dead) return;
             _dead = true;
@@ -190,9 +190,10 @@ namespace ElementCorridor
             if (cg == null) cg = gameObject.AddComponent<CanvasGroup>();
             cg.alpha = 0.22f;
             cg.blocksRaycasts = false;
-            _gm.HideEnemyTooltip(this);
+            if (_gm != null) _gm.HideEnemyTooltip(this);
             if (_model != null) _model.SetVisible(false);
-            StartCoroutine(DeadRoutine(cg));
+            if (immediate || !gameObject.activeInHierarchy) { cg.alpha = 0f; gameObject.SetActive(false); }
+            else StartCoroutine(DeadRoutine(cg));
         }
 
         IEnumerator DeadRoutine(CanvasGroup cg)

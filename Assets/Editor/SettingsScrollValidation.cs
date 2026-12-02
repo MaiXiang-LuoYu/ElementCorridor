@@ -73,7 +73,7 @@ namespace ElementCorridor.Editor
                 scroll.verticalNormalizedPosition = 0;
                 Canvas.ForceUpdateCanvases();
                 Require(Inside(scroll.viewport, ui.settingsLayoutHint.rectTransform), "Last hint visible at bottom");
-                Require(Inside(scroll.viewport, ui.settingsLayoutHandRight.GetComponent<RectTransform>()), "Last controls visible at bottom");
+                Require(Inside(scroll.viewport, ui.settingsLayoutEditButton.GetComponent<RectTransform>()), "Last controls visible at bottom");
                 Require(Vector3.Distance(backPosition, ui.settingsBackButton.transform.position) < 0.01f, "Back stays fixed while scrolling");
                 Capture(ui, "bottom");
                 ui.settingsBackButton.onClick.Invoke();
