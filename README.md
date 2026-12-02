@@ -1,281 +1,229 @@
 # 元素回廊 · ElementCorridor
 
-元素回廊是一款围绕元素与卡牌构筑展开的回合制游戏。本仓库用于保存和分发 **Windows 64 位试玩版**，仓库改动通过“上传更新”同步，游戏 ZIP 通过“发布新版本”单独发布到 GitHub Releases。
+《元素回廊 · 失落织廊者》是一款纯单机离线 2D 暗黑奇幻元素构筑 Roguelite 卡牌游戏。本仓库保存当前 **V2.1 重构版**全部源码、美术素材与无头验证套件，并保留 **Windows 64 位原生桌面端**一键构建脚本；原版 V1（v0.08–v0.11）工程与历史文档完整归档于 [`legacy-v1/`](legacy-v1/)。
 
-当前源码与项目配置版本为 **v0.08**。玩家可以通过点击或拖拽手牌对敌人出牌，在战斗中管理回合，并使用卡池背包查看卡牌；余烬与商店解锁会自动保存在本机。共同开发者请先阅读 [`Docs/README.md`](Docs/README.md)，再修改源码。
+当前版本为 **V2.1（原生 WebView2 桌面端 + 纯 C# 领域内核）**。游戏围绕**「脚下的回廊，就是你的武器」**展开——玩家通过点击或拖拽手牌在三段活体走廊中推拉敌人破招、浸染地脉并触发元素化学连锁；首次启动提供 30 秒交互式序章实战教学，随三幕守关领主与提灯残响「琳」逐步揭开百年封印真相。余烬、法杖解锁、蚀刻难度与「回廊记忆册」会自动保存在本机。
 
 [下载发布包](https://github.com/MaiXiang-LuoYu/ElementCorridor/releases) · [反馈问题](https://github.com/MaiXiang-LuoYu/ElementCorridor/issues)
 
-> 本仓库同时包含 Unity 工程源码与 Windows 构建/发布脚本。下载试玩无需安装 Unity；共同开发者可按 `Docs/` 指引使用 Unity 6000.6.7f1 打开并构建。
+> 本仓库采用**纯 C# 领域内核（零 Unity 依赖）+ 原生 Windows WebView2 桌面壳**双端复用架构。游玩与本地编译均**无需安装 Unity**；游戏核心 `Assets/_Project/Scripts/Domain/` 同时兼容 Unity 6（`6000.6.7f1` / URP 2D）。旧版 V1 开发者文档与原工程归档见 [`legacy-v1/Docs/README.md`](legacy-v1/Docs/README.md)。
 
 ## 目录
 
+- [核心玩法与剧情亮点](#核心玩法与剧情亮点)
 - [下载与启动](#下载与启动)
 - [运行环境](#运行环境)
 - [基本操作](#基本操作)
 - [存档与本机数据](#存档与本机数据)
 - [仓库结构](#仓库结构)
 - [技术与开发说明](#技术与开发说明)
-- [维护与上传新版本](#维护与上传新版本)
-- [版本发布](#版本发布)
+- [维护、构建与版本发布](#维护构建与版本发布)
 - [常见问题](#常见问题)
 - [反馈与使用说明](#反馈与使用说明)
 
+## 核心玩法与剧情亮点
+
+- **唯一核心卖点：三段活体走廊 × 位移破招 × 染地传导**
+  - 战场由**前廊（近战）/ 中廊（交锋）/ 终廊（施法）**三段可浸染石板构成，敌人意图与所处廊段强绑定：击退前排蓄力重击手使其当场破招降级，牵引后排施法者进前廊打断吟唱并附加破绽。
+  - **四法则元素化学（附着 / 引爆 / 传导 / 相冲）**：例如冰火相冲触发「骤雾」将石板化作导电「水洼」，再劈出雷系法术让闪电顺水面瞬间传导贯穿整段走廊；精英与领主自带破冰抗寒机制，杜绝无脑永冻。
+- **零偏差意图预览与单步撤回**：悬停目标时由 C# 干跑模拟器实时推演精确扣血、必杀标记、位移破招与化学连锁；未翻开隐藏抽牌信息的出牌支持一键 `Z` 单步撤回。
+- **30 秒交互式序章教学**：首次打开自动进入序章实战，3 步高亮引导直接上手「疾风推斥破招 → 冰火相冲化水洼 → 水雷传导清场」，随时可跳过或在主界面重温。
+- **反转叙事与回廊记忆册**：失忆的「织廊者」在提灯残响「琳」的陪伴下穿越三幕回廊，随领主对话与局外余烬记忆逐步拼出百年封印的真相，并在终焉之门亲手决定双结局走向。
+
 ## 下载与启动
 
-### 从 GitHub Releases 下载
+### 方式一：从 GitHub Releases 下载试玩包
 
 1. 打开 [Releases 页面](https://github.com/MaiXiang-LuoYu/ElementCorridor/releases)。
 2. 选择需要的发布记录，在 **Assets** 中下载该版本的 ZIP 附件。
-3. 完整解压 ZIP，进入包含 `ElementCorridor.exe` 的试玩版目录；不同版本的 ZIP 目录层级可能不同。
-4. 双击 `ElementCorridor.exe` 启动。
+3. 完整解压 ZIP 到独立目录。
+4. 双击目录中的 `ElementCorridorV2.exe` 直接启动。
 
-当前本地试玩目录名为 `元素回廊v0.03`；早期提交及其发布包使用过 `元素回廊_试玩版`，应以实际下载的版本为准。
+**请完整解压后启动，并保留程序旁的所有运行依赖。** 不能只复制单个 EXE，也不要在压缩软件预览窗口中直接运行。`Microsoft.Web.WebView2.Core.dll`、`Microsoft.Web.WebView2.WinForms.dll`、`WebView2Loader.dll` 与 `web/` 目录需要随 `ElementCorridorV2.exe` 一起保留。
 
-### 使用仓库内的版本包
+### 方式二：从本仓库源码一键构建（无需安装 Unity）
 
-仓库根目录也保留了 [元素回廊v0.03.zip](<元素回廊v0.03.zip>)。将它解压到一个独立文件夹后，直接运行解压目录中的 `ElementCorridor.exe`。此版本包的程序文件直接位于 ZIP 根层级，早期自动发布的仓库归档可能另有外层目录。
+在仓库根目录打开 PowerShell，运行构建脚本即可在约 3 秒内编译出完整可双击运行的桌面客户端：
 
-本地已有解压文件时，可以直接进入 `元素回廊v0.03` 目录运行。
+```powershell
+# 1. 编译纯 C# 内核与原生桌面宿主，并自动打包资源到 .\Release\
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Tools\BuildDesktopExe.ps1
 
-**请完整解压后启动，并保留程序旁的所有运行依赖。** 不能只复制 EXE，也不要在压缩软件的预览窗口中直接运行。`UnityPlayer.dll`、`ElementCorridor_Data` 与 `MonoBleedingEdge` 等文件需要随程序一起保留。
+# 2. 直接启动游戏
+.\Release\ElementCorridorV2.exe
+```
 
 ## 运行环境
 
-| 项目 | 当前版本说明 |
+| 项目 | 当前版本（V2.1）说明 |
 | --- | --- |
 | 操作系统 | Windows 10 / Windows 11，64 位 |
-| 程序架构 | Windows x86-64 |
-| 建议分辨率 | 1920 × 1080 |
-| 默认显示方式 | 全屏启动 |
-| 主要输入方式 | 鼠标，辅以 Esc 键 |
-| Unity 编辑器 / SDK | 游玩时无需安装 |
-| 联网 | 余烬与商店解锁的本机保存无需联网；下载与上传需要网络 |
-| 其他平台 | 本仓库未提供 macOS、Linux、Android 或 Web 构建 |
+| 程序架构 | Windows x86-64（依赖系统内置 .NET Framework 4.x 与 Edge WebView2 Runtime） |
+| 建议分辨率 | 1920 × 1080（窗口默认 1440 × 860，最低支持 1120 × 680） |
+| 显示方式 | 原生独立窗口启动，支持 `F11` 一键无边框全屏切换 |
+| 主要输入方式 | 鼠标（点击 / 拖拽出牌），辅以快捷键 |
+| Unity 编辑器 / SDK | 游玩与本地编译 `ElementCorridorV2.exe` 均**无需安装** |
+| 联网与账号 | 纯单机离线，无需联网，无任何微软/外部账号登录弹窗 |
+| 其他平台 | 当前构建脚本仅面向 Windows x64，未提供 macOS、Linux、Android 或纯网页版 |
 
-v0.03 独立 ZIP 约 **51.94 MiB**，完整解压内容约 **128.55 MiB**。下载与解压时请为压缩包和解压文件同时预留空间。早期自动生成的仓库发布包还可能包含根目录版本 ZIP，体积会更大。
-
-目前没有经过测定的最低 CPU、内存、显卡或帧率指标，因此这里不列出未经验证的硬件配置。
+完整打包后的 `Release/` 目录约 **10.2 MiB**（含全部暗黑哥特手绘卡牌插画、角色立绘与 WebView2 运行库）。目前没有经过系统测定的最低 CPU、内存、显卡或帧率指标，因此这里不列出未经验证的硬件配置。
 
 ## 基本操作
 
-以下操作依据试玩包内的 [操作说明](<元素回廊v0.03/操作说明.txt>)整理。
-
 | 操作 | 使用方式 |
 | --- | --- |
-| 点击出牌 | 鼠标左键点击手牌选中，再点击敌人出牌 |
-| 拖拽出牌 | 将手牌直接拖到敌人身上 |
-| 结束回合 | 点击界面右侧的“结束回合”按钮 |
-| 切换卡牌说明 | 使用“简介 / 详细”切换卡牌描述 |
-| 查看卡池背包 | 点击左下角的“卡池背包” |
-| 暂停 | 按 Esc 打开暂停菜单 |
-| 继续或重开 | 在暂停菜单中选择“继续”“重新开始”或“返回主界面” |
+| 点击出牌 | 鼠标左键点击手牌选中，悬停查看精准预览后点击目标敌人或廊段出牌 |
+| 拖拽出牌 | 按住手牌直接拖到目标敌人、目标廊段或战场上方松手释放 |
+| 取消选牌 | 鼠标右键、点击战场空白处，或按 `Esc` 取消当前选中卡牌 |
+| 快捷选牌 | 按数字键 `1`–`9` 快速选中对应手牌 |
+| 单步撤回 | 按 `Z` 或点击右侧「撤回」按钮（未触发隐藏抽牌信息前可用） |
+| 结束回合 | 点击右侧「结束回合」按钮，或按 `E` / `空格` |
+| 查看牌堆 | 点击下方按钮或按 `D`（抽牌堆）/ `A`（弃牌堆），顶部可查看完整牌组 |
+| 切换全屏 | 按 `F11` 或在设置菜单中点击「切换全屏」 |
+| 设置与暂停 | 按 `Esc` 打开菜单，支持调节音效/BGM 音量、静音、演出速度（1.0x/1.5x/2.0x） |
 
-建议首次游玩时先查看卡牌的详细描述，再选择手牌和目标；本回合操作结束后，使用右侧按钮推进回合。具体卡牌效果、费用与敌人行为以游戏界面为准。
+建议首次游玩直接体验 30 秒序章教学，熟悉位移破招与染地传导后再自由选择 4 把流派法杖、蚀刻难度（0–10）或自定义种子挑战三幕回廊。
 
 ## 存档与本机数据
 
-- **余烬与商店解锁自动保存在本机**，不需要手动点击保存，也不需要联网。
-- 此处确认的是上述长期进度；不据此承诺进行中的战斗能够在退出后恢复。
-- 当前发布说明没有标注确切存档文件位置，也没有说明云存档或跨设备同步机制。
-- 反馈进度异常时，请附上版本号、退出前后的操作及能否稳定复现。迁移设备或清理本机数据前，先确认实际存档位置与备份方式。
+- **局外进度自动保存在本机**，包含：局外余烬、4 把法杖解锁状态、通关/游玩统计、最高蚀刻难度、序章完成状态以及「回廊记忆册」已解锁碎片。
+- 默认存档位置为 `%LOCALAPPDATA%\ElementCorridorV2\meta_save.json`（同时写入 `.bak` 原子备份防止意外断电损坏）；若系统目录不可写，会自动降级至程序同级的 `saves\meta_save.json`。
+- 启动参数支持 `--savedir=<路径>` 指定独立存档目录（便于测试与便携部署）。
+- 当前版本确认保存的是上述局外长期进度，**暂不承诺**进行中的单局战斗在强退后自动断点续关；暂无云存档或跨设备同步。
 
 ## 仓库结构
 
-下面展示当前工作目录的主要内容。版本升级时，试玩目录名和版本 ZIP 名可能变化。Unity 工程结构与共同开发者文档见 [`Docs/README.md`](Docs/README.md)。
-
 ```text
 ElementCorridor/
-├─ 元素回廊v0.03/                    # 完整 Windows 试玩构建
-│  ├─ ElementCorridor.exe            # 游戏启动入口
-│  ├─ ElementCorridor_Data/          # 场景、资源与托管程序集
-│  │  ├─ Managed/                   # 游戏及 Unity 的 .NET 程序集
-│  │  ├─ Plugins/x86_64/            # 64 位原生插件
-│  │  └─ Resources/                 # Unity 运行资源
-│  ├─ MonoBleedingEdge/             # 随构建附带的 Mono 运行环境
-│  ├─ D3D12/                        # 随构建附带的图形运行组件
-│  ├─ UnityPlayer.dll               # Unity 播放器
-│  ├─ UnityCrashHandler64.exe        # Unity 崩溃处理组件
-│  ├─ dstorage.dll / dstoragecore.dll
-│  └─ 操作说明.txt
-├─ 元素回廊v0.03.zip                 # 独立版本压缩包
-├─ 发布新版本.cmd                     # Windows 双击发布入口
-├─ publish-release.ps1               # 将版本 ZIP 上传到新 Release
-├─ .gitattributes                    # 换行与导出排除规则
-├─ .gitignore                        # 本地产物等忽略规则
-├─ 上传更新.cmd                       # Windows 双击上传入口
-├─ 上传更新.ps1                       # 提交、推送脚本
-├─ README.md
-└─ dist/                            # 历史本地归档目录，不提交到 Git
-   └─ ElementCorridor.zip
+├─ Assets/
+│  └─ _Project/
+│     └─ Scripts/
+│        ├─ Domain/                  # 纯 C# 游戏规则内核（noEngineReferences: true，零 Unity 依赖）
+│        │  ├─ Core/                 # 枚举与确定性随机种子（SeededRng）
+│        │  ├─ Definitions/          # 效果原语、法杖/卡牌/核心/敌人完整目录（MvpCatalog）
+│        │  ├─ State/                # 战斗状态模型（含三段走廊、印记、回响槽、护盾）
+│        │  ├─ Rules/                # 战斗引擎、空间意图、四法则化学、零偏差预览模拟器
+│        │  └─ Run/                  # 局内路线/商店/营地/事件/序章/结局与局外进度状态机
+│        ├─ Data/                    # Unity ScriptableObject 桥接与本地 JSON 存档服务
+│        ├─ Editor/                  # Unity 编辑器校验与构建工具
+│        ├─ Presentation/            # Unity 表现层程序集边界（供后续 Unity 视图扩展）
+│        └─ Tests/EditMode/          # 16 项核心规则单元测试（NUnit / 无头双兼容）
+├─ DesktopApp/
+│  ├─ Program.cs                     # C# WinForms 原生窗口 + 内嵌 WebView2 + 本地回环 API 服务
+│  ├─ lib/                           # 官方 Microsoft WebView2 x64 分发依赖 DLL
+│  └─ web/                           # 前端渲染与交互层（HTML5 / CSS3 / 原生 JS / Canvas / Web Audio）
+│     ├─ index.html / styles.css     # 界面布局、暗金卡框与透视发光符文走廊样式
+│     ├─ app.js / story.js           # 零重建 60fps 交互状态同步、序章引导与全流程剧情剧本
+│     ├─ vfx.js / audio.js           # Canvas 粒子/弹道/震屏特效与 Web Audio 合成音效
+│     └─ assets/                     # 6 张 4:3 手绘卡牌插画、走廊背景与 7 张透明抠图角色立绘
+├─ Tools/
+│  ├─ BuildDesktopExe.ps1            # Windows x64 一键编译与打包脚本（输出到 Release/）
+│  ├─ RunVerification.ps1            # 无头一键验证脚本（16 项单测 + 1,200 局蒙特卡洛模拟）
+│  └─ HeadlessVerification.cs        # 命令行无头测试与蒙特卡洛平衡模拟入口
+├─ Packages/ & ProjectSettings/      # Unity 6 工程最小配置清单
+├─ legacy-v1/                        # 原版 V1（v0.08–v0.11）完整工程、文档与发布脚本归档
+├─ .gitattributes / .gitignore       # 换行规范与构建产物忽略规则（忽略 Release/、Tools/bin/、saves/）
+└─ README.md
 ```
-
-运行依赖通常不需要玩家手工修改；替换版本时应使用完整构建，避免混用不同版本的 EXE、DLL 与资源文件。
 
 ## 技术与开发说明
 
-根据当前构建文件，播放器版本为 **Unity 6000.6.7f1**，目标平台为 **Windows x86-64**。构建携带 Mono 运行环境及 `Assembly-CSharp.dll` 等托管程序集。
+本版本采用**「纯 C# 核心逻辑 + 原生桌面容器 + WebView 渲染界面」**的分层架构（思路类似 Tauri / 原生内核驱动的 WebView 桌面应用，但直接由 Windows 自带的 `.NET Framework` 编译器构建，零外部运行时安装负担）：
 
-当前仓库没有完整的 `Assets`、`Packages`、`ProjectSettings` 工程目录，也没有可直接编辑的游戏 C# 源码。因此：
+1. **核心游戏引擎（C#，无任何浏览器或 Unity 依赖）**
+   - 位于 `Assets/_Project/Scripts/Domain/`，所有战斗结算、伤害公式、空间位移破招、四法则化学、Boss 二阶段、真牌库循环、干跑预览、单步撤回与局外存档均在 C# 领域层完成。
+   - 全部 C# 源码刻意保持与 `.NET Framework 4.x` `csc.exe` 及 Unity 6 双向兼容，严格以 `/warn:4 /warnaserror` 编译。
+2. **原生 Windows 桌面宿主（C# WinForms + Microsoft Edge WebView2）**
+   - `DesktopApp/Program.cs` 将纯 C# 领域引擎与本地 `127.0.0.1` 轻量 HTTP/JSON 服务端直接编译进单个 64 位原生 `ElementCorridorV2.exe`（约 104 KB），并在原生窗口中嵌入官方 WebView2 控件渲染画面，禁用浏览器右键/缩放/快捷键，彻底避免调用外部浏览器触发账号登录弹窗。
+3. **前端渲染与交互表现层（HTML5 / CSS3 / 原生 JavaScript / Canvas / SVG / Web Audio）**
+   - `DesktopApp/web/` 仅负责视图渲染、手绘卡面展示、贝塞尔瞄准箭、Canvas 粒子弹道特效、合成音效与剧情对话框，**不参与任何规则判定**；鼠标悬停预览直接调用 C# `PreviewSimulator` 并在原地更新覆层，保证 60fps 流畅手感。
+4. **自动化质量校验（无需 Unity 即可运行）**
+   - 运行下方命令可编译并执行 **16 项领域单元测试**与 **4 把法杖 × 300 局 = 1,200 局完整三幕蒙特卡洛模拟**：
 
-- 玩家可直接运行已构建的试玩版。
-- 维护者可更新版本包、说明文档和发布流程。
-- 玩法、场景、UI 或素材的开发应在原始 Unity 工程中完成，再将新的 Windows 构建放入此仓库。
-- 上传与发布脚本均**不会调用 Unity 编译游戏**，发布前需自行导出并压缩完整构建。
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Tools\RunVerification.ps1
+```
 
-当前版本号依据目录与压缩包命名记录为 v0.03；仓库内没有足以核对具体功能变化的逐版更新日志。后续发布建议补充新增内容、修复问题与存档兼容说明。
-
-## 维护与上传新版本
+## 维护、构建与版本发布
 
 ### 准备工作
 
-- 安装 Git for Windows，并确保终端可以运行 `git --version`。
-- 使用对本仓库具有写入权限的 GitHub 账号；首次推送按提示在浏览器完成认证。
-- 确认 Git 提交身份已经设置：
+- 安装 Git for Windows，并确保终端可运行 `git --version`。
+- 确认当前仓库已配置提交者身份（Git 提交身份与 GitHub 登录认证是两套独立设置）：
 
 ```powershell
 git config user.name "你的名字"
 git config user.email "你的提交邮箱"
 ```
 
-以上命令在仓库目录执行，仅配置当前仓库。Git 提交身份与 GitHub 登录是两个不同设置。
+### 推荐开发与提交步骤
 
-### 推荐更新步骤
+1. 修改 `Assets/_Project/Scripts/Domain/` 或 `DesktopApp/` 源码。
+2. 运行规则单测与蒙特卡洛模拟，确认 16/16 通过、0 死锁 0 崩溃：
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\Tools\RunVerification.ps1
+   ```
+3. 运行桌面端编译脚本，确认 0 警告编译并通过本地双击试玩验证：
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\Tools\BuildDesktopExe.ps1
+   ```
+4. 检查变更并提交推送（`Release/`、`Tools/bin/`、`saves/` 已被 `.gitignore` 自动忽略，不要把二进制构建产物提交进 Git 历史）：
+   ```powershell
+   git status --short
+   git add --all
+   git commit -m "填写本次改动"
+   git push -u origin main
+   ```
 
-1. 在原始 Unity 工程中完成修改并导出完整 Windows 64 位构建。
-2. 将新试玩构建和需要保留的版本 ZIP 放到本仓库目录；移除被替换的旧文件，避免留下混合版本。
-3. 从本仓库中的新构建启动游戏，检查启动入口、基本操作及操作说明是否一致。
-4. 更新本说明中的版本号、目录名称与必要的版本变化说明。
-5. 执行 `git status --short` 检查本次修改，再双击 [上传更新.cmd](<上传更新.cmd>)。
-6. 按提示完成 GitHub 登录，等待推送结束。需要发布试玩包时，再双击 [发布新版本.cmd](<发布新版本.cmd>)。
-7. 打开对应 Release，下载并抽查新发布的 ZIP。
+### 打包分发到 GitHub Releases
 
-上传脚本会执行 `git add --all`，因此本仓库内所有未被忽略的新增、修改和删除都会被纳入提交。目录改名也会在这次操作中一起记录。上一级或其他目录中的游戏文件不会自动同步过来。
+仓库源码推送与 Releases 试玩包分发保持独立：
 
-### 一键上传脚本的行为
-
-[上传更新.ps1](<上传更新.ps1>)依次执行：
-
-1. 暂存本仓库的全部改动。
-2. 有暂存改动时创建提交；没有改动时跳过提交。
-3. 将 `main` 分支推送到 `origin`，并设置分支跟踪关系。
-
-可以在 PowerShell 中指定本次提交说明：
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\上传更新.ps1 -Message "发布 v0.04：填写本次改动"
-```
-
-**保存文件不会触发上传。** 需要运行脚本或手动推送。没有新提交时，重复运行脚本可以重试上传，不会创建或更新 Release。
-
-### 直接将版本 ZIP 发布到新 Release
-
-如果只需要把已打包的游戏上传到 Releases，双击 [发布新版本.cmd](<发布新版本.cmd>)。脚本会选择与它同目录下**最后修改时间最新的 ZIP**，先创建草稿 Release，上传并核对附件大小后再正式发布。文件名建议包含版本号，例如 `元素回廊v0.04.zip`。
-
-脚本使用 [publish-release.ps1](<publish-release.ps1>)，默认从 `origin` 读取 GitHub 仓库地址，复用 Git Credential Manager 的登录与本机 Git 代理设置，无需安装 GitHub CLI。也可以通过当前进程的 `GH_TOKEN` 或 `GITHUB_TOKEN` 提供具有目标仓库内容写入权限的令牌，不要把令牌写进文件。
-
-```powershell
-# 只检查所选文件和发布信息，不创建 Release
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\publish-release.ps1 -DryRun
-
-# 明确指定 ZIP、标签与版本说明
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\publish-release.ps1 -ZipPath ".\元素回廊v0.04.zip" -Tag "v0.04" -Title "元素回廊 v0.04" -Notes "填写本版更新内容"
-```
-
-默认标题取 ZIP 文件名，标签由文件名中的版本号、时间戳和随机后缀组成，每次创建新版本；指定的标签已有 Release 时会报错，不覆盖旧附件。Release 标签默认关联远程仓库的默认分支当前提交。这个脚本不提交或推送本地文件，也不触发 Unity 构建，ZIP 可以不加入 Git 跟踪。没有新版本 ZIP 时会提示错误；不会自动选取 `dist/` 中的归档。
-
-上传失败时保留草稿供检查，可在 Releases 页面手动完成或删除；再次运行默认会创建另一个新草稿。`-DryRun` 可提前核对选取的文件，避免同目录有多个 ZIP 时发布错版本。
-
-### 手动提交与推送
-
-```powershell
-git status --short
-git add --all
-git commit -m "填写本次改动"
-git push -u origin main
-```
-
-手动推送到 `main` 只更新仓库，不创建或更新 Release。
-
-## 版本发布
-
-仓库更新与版本发布独立执行：
-
-| 入口 | 行为 |
-| --- | --- |
-| [上传更新.cmd](<上传更新.cmd>) | 提交并推送仓库改动，不打包、不创建或更新 Release |
-| [发布新版本.cmd](<发布新版本.cmd>) | 上传已准备好的 ZIP 到新 Release，不提交或推送仓库改动 |
-
-已移除推送后自动发布的 GitHub Actions 工作流。推送本次配置更改后，后续推送将不会再自动创建 `build-提交SHA` 形式的 Release；已有 Release 保留。
-
-发布附件就是选中的 ZIP 文件本身，不经过 `git archive` 重新打包。运行前请确认 ZIP 中包含完整游戏构建及依赖，具体参数见上方“直接将版本 ZIP 发布到新 Release”。原有 `dist/` 本地归档可以保留，但上传更新脚本不再生成或刷新它。
+1. 先运行 `.\Tools\BuildDesktopExe.ps1` 生成最新 `Release/` 目录。
+2. 将 `Release/` 目录压缩为独立 ZIP（例如 `ElementCorridor-v2.1-win64.zip`，压缩包内应包含 `ElementCorridorV2.exe`、3 个 WebView2 DLL 与完整 `web/` 目录）。
+3. 在 GitHub 仓库的 [Releases 页面](https://github.com/MaiXiang-LuoYu/ElementCorridor/releases) 新建版本并上传该 ZIP 附件（原版自动化发布脚本保留在 `legacy-v1/publish-release.ps1` 供参考）。
 
 ## 常见问题
 
-### 程序打不开，提示缺少 DLL 或找不到数据目录
+### 启动提示缺少 WebView2 Runtime 或无法打开画面
 
-先确认已经完整解压，且 EXE、`UnityPlayer.dll`、`ElementCorridor_Data`、`MonoBleedingEdge` 等仍处于原来的相对位置。不要把 EXE 单独移动到桌面，也不要直接在压缩包中启动。
+Windows 10/11 通常已预装 Microsoft Edge WebView2 Runtime。若精简版系统缺失该组件，请从微软官方安装 **Evergreen WebView2 Runtime (x64)**，并确认 `ElementCorridorV2.exe` 同级目录下完整保留了 `Microsoft.Web.WebView2.Core.dll`、`Microsoft.Web.WebView2.WinForms.dll`、`WebView2Loader.dll` 与 `web/` 文件夹。
 
 ### Windows 提示“已保护你的电脑”
 
-先核对下载来源是否为本仓库发布页。确认来源可信后，可根据 Windows 提示选择“更多信息”并决定是否继续运行。
+未签名独立构建在首次运行时可能触发 Windows SmartScreen 提示。确认来源为本仓库发布页或本地自编译产物后，可点击“更多信息”决定是否继续运行。
 
-### 上传报 `Connection was reset`、TLS 错误或连接超时
+### 推送报 `Connection was reset`、TLS 错误或连接超时
 
-这些信息表示连接阶段出现问题，不代表本地提交丢失。先检查网络及代理软件是否可用。
-
-本机此前通过为当前仓库配置本地代理解决了 GitHub 连接问题。仓库级代理设置只保存在本机 `.git/config`，不会随项目下载到其他电脑。可以查看：
+属于本机网络或代理问题，不代表本地提交丢失。按需查看或配置当前仓库代理（仅保存在本机 `.git/config`，不会上传）：
 
 ```powershell
 git config --local --get http.proxy
-```
-
-确实需要代理时，按自己代理软件提供的地址设置，例如：
-
-```powershell
-git config --local http.proxy http://127.0.0.1:26561
-```
-
-这里的端口是本机曾使用的示例，不是项目固定要求。更换代理端口时应同步修改；改用可直接访问 GitHub 的网络时，可移除旧设置：
-
-```powershell
+git config --local http.proxy http://127.0.0.1:你的代理端口
+# 恢复直连时：
 git config --local --unset http.proxy
 ```
 
-### 提示在浏览器认证，或无法读取 GitHub 用户名
-
-按 Git Credential Manager 的提示在浏览器完成登录，确认使用的账号具有仓库写入权限，再运行脚本。无需把 GitHub 密码或令牌写入脚本。
-
-### 推送被拒绝，提示远程包含本地没有的提交
-
-先执行 `git fetch origin`，检查并合并远程改动，解决冲突后再推送。上传脚本不会自动合并冲突，也不会强制覆盖远程历史。
-
-### 推送成功，但 Releases 还没有新的 ZIP
-
-这是预期行为：推送只更新仓库。需要发布时，将新版本 ZIP 放到脚本目录，运行 [发布新版本.cmd](<发布新版本.cmd>)；等待脚本显示发布成功及 Release 链接。
-
-### GitHub 提示文件大于推荐的 50 MiB
-
-v0.03 根目录 ZIP 约为 51.94 MiB，会触发大文件提醒。此前上传已成功，这类提醒不等于推送失败。普通 Git 对单个文件的限制为 100 MiB，后续更大的成品包宜通过 Releases 附件分发，或根据维护需求采用 Git LFS。
-
-频繁将完整二进制构建和 ZIP 同时提交会使 Git 历史逐渐增大。仅在后续提交中删除旧文件，并不会清除已经进入历史的数据。
-
 ### Git 日志里的中文文件名显示成 `\345\205…`
 
-这是 Git 对非 ASCII 路径的转义显示。需要在当前仓库直接显示中文时，可以执行：
+这是 Git 对非 ASCII 路径的默认转义显示，执行以下命令即可在当前仓库直接显示中文：
 
 ```powershell
 git config --local core.quotepath false
 ```
 
+### 为什么不把 `Release/` 直接提交进 Git？
+
+频繁提交可执行文件与重复打包资源会使 Git 历史体积持续膨胀，且删除旧文件无法缩小历史体积。源码、美术原图与 WebView2 分发库均已保存在 `DesktopApp/` 中，任何人拉取代码后执行 `.\Tools\BuildDesktopExe.ps1` 即可 3 秒重建 `Release/`；面向普通玩家的免编译压缩包统一通过 GitHub Releases 分发。
+
 ## 反馈与使用说明
 
 请通过 [GitHub Issues](https://github.com/MaiXiang-LuoYu/ElementCorridor/issues) 反馈问题，并尽量附上：
 
-- 版本号或对应 Release / 提交编号。
-- Windows 版本、分辨率，以及问题是否每次都会出现。
-- 从启动游戏到问题发生的复现步骤。
+- 版本号（如 `V2.1`）或对应 Release / 提交编号。
+- Windows 版本、屏幕分辨率，以及问题是否稳定复现。
+- 从启动游戏到问题发生的复现步骤（如在战斗中触发，建议一并附上该局的随机种子）。
 - 预期结果与实际结果。
-- 截图、报错文本；涉及进度时说明余烬或商店解锁的变化。
+- 截图、报错文本；涉及进度异常时说明余烬、记忆册或法杖解锁的变化。
 
 当前仓库未提供许可证文件；使用、修改或再分发代码、素材及构建产物前，请联系项目维护者确认授权范围。

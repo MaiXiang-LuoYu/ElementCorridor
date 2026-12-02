@@ -1,0 +1,968 @@
+// ============================================================
+// RunSession.cs -- Complete Single-Player Roguelite Run Manager
+// Pure C# (zero Unity deps): Staff Select -> 3-Act Branching Doors
+// -> Battle / Reward / Relay Shop / Forge Campfire / 8 Events /
+// Boss -> Victory/Defeat + Ash Unlocks + Ascension 0..10.
+// ============================================================
+using System;
+using System.Collections.Generic;
+
+namespace ElementCorridor.Domain
+{
+    public sealed class RunSession
+    {
+        private readonly MvpCatalog _catalog;
+        private readonly BattleEngine _battleEngine;
+        private readonly PreviewSimulator _previewSim;
+        private RunMetaState _meta;
+        private RunState _run;
+        private int _nextMasterCardId = 1;
+
+        public MvpCatalog Catalog { get { return _catalog; } }
+        public BattleEngine Battle { get { return _battleEngine; } }
+        public PreviewSimulator Preview { get { return _previewSim; } }
+        public RunMetaState Meta { get { return _meta; } }
+        public RunState Run { get { return _run; } }
+
+        public RunSession(MvpCatalog catalog, RunMetaState meta = null)
+        {
+            _catalog = catalog ?? new MvpCatalog();
+            _battleEngine = new BattleEngine(_catalog);
+            _previewSim = new PreviewSimulator(_catalog);
+            _meta = meta ?? new RunMetaState();
+            _run = new RunState { Screen = RunScreen.MainMenu };
+        }
+
+        public bool UnlockStaff(string staffId, out string message)
+        {
+            StaffDefinition st = _catalog.GetStaff(staffId);
+            if (st == null) { message = "未找到法杖"; return false; }
+            if (_meta.UnlockedStaffIds.Contains(staffId)) { message = "已解锁"; return false; }
+            if (_meta.Ash < st.AshUnlockCost) { message = "余烬不足"; return false; }
+            _meta.Ash -= st.AshUnlockCost;
+            _meta.UnlockedStaffIds.Add(staffId);
+            message = "已解锁「" + st.DisplayName + "」";
+            return true;
+        }
+
+        public bool StartPrologueBattle()
+        {
+            StaffDefinition staff = _catalog.GetStaff("staff_frost_prism");
+            _run = new RunState
+            {
+                Screen = RunScreen.Battle,
+                IsPrologue = true,
+                PrologueStep = 0,
+                StaffId = staff.Id,
+                Seed = 20260101u,
+                Rng = new SeededRng(20260101u),
+                AscensionLevel = 0,
+                ActIndex = 0,
+                StepIndex = 0,
+                Coins = 50,
+                PlayerHp = 80,
+                PlayerMaxHp = 80,
+                LastNotice = "序章 · 坍塌的长廊"
+            };
+
+            // Hand-crafted deterministic deck so Turn 1 hand ALWAYS teaches Push -> Clash -> Thunder Conduction!
+            // Note: Draw pops from end of DrawPile, and StartBattle shuffles normalCards unless Innate,
+            // so we build exact 5-card deck for Turn 1 -> guaranteed all 5 appear in Turn 1 hand!
+            _nextMasterCardId = 1;
+            string[] prologueCards = new[]
+            {
+                "card_wind_push",
+                "card_ice_clash",
+                "card_thunder_arc",
+                "card_fire_spark",
+                "card_fire_ward"
+            };
+            for (int i = 0; i < prologueCards.Length; i++)
+            {
+                _run.MasterDeck.Add(new CardInstance { InstanceId = _nextMasterCardId++, CardId = prologueCards[i] });
+            }
+
+            var enc = new EncounterDefinition
+            {
+                Id = "enc_prologue",
+                DisplayName = "序章 · 崩塌回廊入口",
+                ActIndex = 0,
+                InitialZones = new[] { ZoneTerrain.Scorched, ZoneTerrain.Neutral, ZoneTerrain.Neutral },
+                Spawns = new List<EnemySpawnSpec>
+                {
+                    new EnemySpawnSpec { EnemyId = "enemy_lava_guard", ZoneOverride = 0 },
+                    new EnemySpawnSpec { EnemyId = "enemy_fire_imp", ZoneOverride = 1 }
+                }
+            };
+
+            _battleEngine.StartBattle(enc, staff, _run.MasterDeck, 80, 80, null, 20260101u, 0);
+            // Tune prologue enemy HPs & pre-apply Burn on Imp so the 3-step showcase feels exhilarating!
+            if (_battleEngine.State.Enemies.Count >= 2)
+            {
+                _battleEngine.State.Enemies[0].Hp = 32;
+                _battleEngine.State.Enemies[0].MaxHp = 32;
+                _battleEngine.State.Enemies[0].Armor = 2;
+                _battleEngine.State.Enemies[1].Hp = 24;
+                _battleEngine.State.Enemies[1].MaxHp = 24;
+                _battleEngine.State.Enemies[1].Marks[MarkType.Burn] = 2;
+                // Place both in Zone 1 after guard gets pushed so Zone 1 Mist/Wet + Thunder hits BOTH!
+                _battleEngine.State.Zones[1].Terrain = ZoneTerrain.Scorched;
+                _battleEngine.State.Zones[1].RemainingTurns = 3;
+            }
+            _battleEngine.State.Player.MaxAp = 4;
+            _battleEngine.State.Player.Ap = 4;
+            return true;
+        }
+
+        public void CompletePrologue(bool skipped)
+        {
+            _meta.PrologueCompleted = true;
+            if (!_meta.UnlockedMemories.Contains("mem_awakening"))
+                _meta.UnlockedMemories.Add("mem_awakening");
+            if (!skipped)
+            {
+                _meta.Ash += 15;
+            }
+            _run.IsPrologue = false;
+            _run.Screen = RunScreen.MainMenu;
+        }
+
+        public bool ChooseEnding(string endingKey)
+        {
+            if (_run.Screen != RunScreen.RunEnd || !_run.Victory) return false;
+            _run.EndingChosen = endingKey;
+            string memKey = endingKey == "together" ? "mem_ending_together" : "mem_ending_seal";
+            if (!_meta.UnlockedMemories.Contains(memKey))
+                _meta.UnlockedMemories.Add(memKey);
+            return true;
+        }
+
+        public bool StartNewRun(string staffId, int ascensionLevel, uint seed, out string error)
+        {
+            error = null;
+            StaffDefinition staff = _catalog.GetStaff(staffId);
+            if (staff == null) { error = "无效的法杖 ID"; return false; }
+            if (!_meta.UnlockedStaffIds.Contains(staffId)) { error = "该法杖尚未解锁"; return false; }
+
+            int asc = Math.Max(0, Math.Min(_meta.MaxAscensionUnlocked, ascensionLevel));
+            uint finalSeed = seed == 0u ? (uint)(Environment.TickCount & 0x7FFFFFFF) + 1u : seed;
+
+            _run = new RunState
+            {
+                Screen = RunScreen.CorridorMap,
+                StaffId = staff.Id,
+                Seed = finalSeed,
+                Rng = new SeededRng(finalSeed),
+                AscensionLevel = asc,
+                ActIndex = 0,
+                StepIndex = 0,
+                Coins = 65,
+                PlayerHp = staff.StartingMaxHp,
+                PlayerMaxHp = staff.StartingMaxHp,
+                LastNotice = "踏入第 1 幕 · 火之回廊"
+            };
+
+            _nextMasterCardId = 1;
+            for (int i = 0; i < staff.StarterDeckCardIds.Count; i++)
+            {
+                _run.MasterDeck.Add(new CardInstance
+                {
+                    InstanceId = _nextMasterCardId++,
+                    CardId = staff.StarterDeckCardIds[i],
+                    Upgraded = false
+                });
+            }
+
+            // Ascension 5+: adds 1 Leyline Clog curse to starter deck
+            if (asc >= 5)
+            {
+                _run.MasterDeck.Add(new CardInstance
+                {
+                    InstanceId = _nextMasterCardId++,
+                    CardId = "curse_leyline_clog",
+                    Upgraded = false
+                });
+            }
+
+            GenerateDoorsForCurrentStep();
+            return true;
+        }
+
+        private void GenerateDoorsForCurrentStep()
+        {
+            _run.CurrentDoors.Clear();
+            int act = _run.ActIndex;
+            int step = _run.StepIndex;
+            var actEncs = _catalog.GetEncountersForAct(act);
+            EncounterDefinition normalEnc = actEncs.Count > 0 ? actEncs[0] : null;
+            EncounterDefinition eliteEnc = actEncs.Count > 1 ? actEncs[1] : normalEnc;
+            EncounterDefinition bossEnc = actEncs.Count > 2 ? actEncs[2] : eliteEnc;
+
+            // Step 4 = Boss Gate!
+            if (step >= 4)
+            {
+                _run.CurrentDoors.Add(new CorridorDoorOption
+                {
+                    DoorIndex = 0,
+                    Kind = NodeKind.Boss,
+                    Title = "守关领主 · " + (bossEnc != null ? bossEnc.DisplayName : "终焉之门"),
+                    Subtitle = "击败后全额回血并进入下一幕",
+                    PreviewTerrain = bossEnc != null ? bossEnc.InitialZones[0] : ZoneTerrain.Neutral,
+                    EncounterId = bossEnc != null ? bossEnc.Id : ""
+                });
+                return;
+            }
+
+            // Step 0: 2 Normal battles with distinct terrain previews
+            if (step == 0)
+            {
+                ZoneTerrain tA = RandomTerrain();
+                ZoneTerrain tB = RandomTerrain();
+                if (tB == tA) tB = ZoneTerrain.Neutral;
+                _run.CurrentDoors.Add(new CorridorDoorOption
+                {
+                    DoorIndex = 0,
+                    Kind = NodeKind.Battle,
+                    Title = normalEnc.DisplayName,
+                    Subtitle = "常规战 · 掉落晶币与卡牌",
+                    PreviewTerrain = tA,
+                    EncounterId = normalEnc.Id
+                });
+                _run.CurrentDoors.Add(new CorridorDoorOption
+                {
+                    DoorIndex = 1,
+                    Kind = NodeKind.Battle,
+                    Title = normalEnc.DisplayName + "（侧廊）",
+                    Subtitle = "常规战 · 不同地脉起手",
+                    PreviewTerrain = tB,
+                    EncounterId = normalEnc.Id
+                });
+                return;
+            }
+
+            // Step 1: Event vs Battle vs Shop
+            if (step == 1)
+            {
+                _run.CurrentDoors.Add(new CorridorDoorOption
+                {
+                    DoorIndex = 0,
+                    Kind = NodeKind.Event,
+                    Title = "地脉奇遇",
+                    Subtitle = "未知回廊事件 · 风险与机遇并存",
+                    PreviewTerrain = ZoneTerrain.Neutral
+                });
+                _run.CurrentDoors.Add(new CorridorDoorOption
+                {
+                    DoorIndex = 1,
+                    Kind = NodeKind.Battle,
+                    Title = normalEnc.DisplayName,
+                    Subtitle = "常规战 · 稳健攒牌与晶币",
+                    PreviewTerrain = RandomTerrain(),
+                    EncounterId = normalEnc.Id
+                });
+                _run.CurrentDoors.Add(new CorridorDoorOption
+                {
+                    DoorIndex = 2,
+                    Kind = NodeKind.Shop,
+                    Title = "回廊驿站",
+                    Subtitle = "购买卡牌、回廊核心或烧牌精简",
+                    PreviewTerrain = ZoneTerrain.Neutral
+                });
+                return;
+            }
+
+            // Step 2: Elite (High Reward + Core!) vs Event vs Safe Battle
+            if (step == 2)
+            {
+                _run.CurrentDoors.Add(new CorridorDoorOption
+                {
+                    DoorIndex = 0,
+                    Kind = NodeKind.Elite,
+                    Title = "精英 · " + eliteEnc.DisplayName,
+                    Subtitle = "高危精英战 · 必掉 1 枚「回廊核心」与丰厚晶币",
+                    PreviewTerrain = eliteEnc.InitialZones[0],
+                    EncounterId = eliteEnc.Id
+                });
+                _run.CurrentDoors.Add(new CorridorDoorOption
+                {
+                    DoorIndex = 1,
+                    Kind = NodeKind.Event,
+                    Title = "神秘裂隙",
+                    Subtitle = "奇遇事件 · 避开硬仗寻找变数",
+                    PreviewTerrain = ZoneTerrain.Neutral
+                });
+                _run.CurrentDoors.Add(new CorridorDoorOption
+                {
+                    DoorIndex = 2,
+                    Kind = NodeKind.Shop,
+                    Title = "回廊驿站",
+                    Subtitle = "花晶币补强构筑或删牌",
+                    PreviewTerrain = ZoneTerrain.Neutral
+                });
+                return;
+            }
+
+            // Step 3 (Pre-Boss): Forge Campfire vs Shop
+            _run.CurrentDoors.Add(new CorridorDoorOption
+            {
+                DoorIndex = 0,
+                Kind = NodeKind.Campfire,
+                Title = "熔炉营地",
+                Subtitle = "休整回血 / 锻造升级卡牌 / 拓印初始地脉",
+                PreviewTerrain = ZoneTerrain.Neutral
+            });
+            _run.CurrentDoors.Add(new CorridorDoorOption
+            {
+                DoorIndex = 1,
+                Kind = NodeKind.Shop,
+                Title = "领主前驿站",
+                Subtitle = "决战前最后一次购牌、购核心与删牌",
+                PreviewTerrain = ZoneTerrain.Neutral
+            });
+        }
+
+        private ZoneTerrain RandomTerrain()
+        {
+            ZoneTerrain[] pool = new[] { ZoneTerrain.Neutral, ZoneTerrain.Scorched, ZoneTerrain.Wet, ZoneTerrain.Frost, ZoneTerrain.Toxic, ZoneTerrain.Charged };
+            return pool[_run.Rng.Range(0, pool.Length)];
+        }
+
+        public bool EnterDoor(int doorIndex, out string error)
+        {
+            error = null;
+            if (_run.Screen != RunScreen.CorridorMap) { error = "当前不在廊门选择界面"; return false; }
+            if (doorIndex < 0 || doorIndex >= _run.CurrentDoors.Count) { error = "无效廊门"; return false; }
+
+            CorridorDoorOption door = _run.CurrentDoors[doorIndex];
+            switch (door.Kind)
+            {
+                case NodeKind.Battle:
+                case NodeKind.Elite:
+                case NodeKind.Boss:
+                    LaunchEncounter(door);
+                    return true;
+                case NodeKind.Shop:
+                    OpenShop();
+                    return true;
+                case NodeKind.Campfire:
+                    _run.CampfireUsed = false;
+                    _run.Screen = RunScreen.Campfire;
+                    return true;
+                case NodeKind.Event:
+                    OpenRandomEvent();
+                    return true;
+                default:
+                    error = "未知节点";
+                    return false;
+            }
+        }
+
+        private void LaunchEncounter(CorridorDoorOption door)
+        {
+            EncounterDefinition baseEnc = FindEncounter(door.EncounterId);
+            var enc = new EncounterDefinition
+            {
+                Id = baseEnc.Id,
+                DisplayName = door.Title,
+                ActIndex = baseEnc.ActIndex,
+                IsElite = baseEnc.IsElite,
+                IsBoss = baseEnc.IsBoss,
+                InitialZones = new[] { baseEnc.InitialZones[0], baseEnc.InitialZones[1], baseEnc.InitialZones[2] },
+                Spawns = new List<EnemySpawnSpec>(baseEnc.Spawns)
+            };
+
+            if (door.PreviewTerrain != ZoneTerrain.Neutral)
+                enc.InitialZones[0] = door.PreviewTerrain;
+            if (_run.NextBattlePresetTerrain != ZoneTerrain.Neutral)
+            {
+                enc.InitialZones[0] = _run.NextBattlePresetTerrain;
+                _run.NextBattlePresetTerrain = ZoneTerrain.Neutral;
+            }
+
+            StaffDefinition staff = _catalog.GetStaff(_run.StaffId);
+            uint battleSeed = _run.Rng.State ^ (uint)(_run.ActIndex * 997 + _run.StepIndex * 131 + 17);
+            _battleEngine.StartBattle(enc, staff, _run.MasterDeck, _run.PlayerHp, _run.PlayerMaxHp, _run.OwnedCoreIds, battleSeed, _run.AscensionLevel);
+            _run.Screen = RunScreen.Battle;
+        }
+
+        public CommandResult ExecuteBattleCommand(IBattleCommand cmd)
+        {
+            if (_run.Screen != RunScreen.Battle)
+                return CommandResult.Fail("当前不在战斗界面");
+
+            CommandResult res = _battleEngine.Execute(cmd);
+            if (!res.Success) return res;
+
+            for (int i = 0; i < res.Events.Count; i++)
+            {
+                IBattleEvent e = res.Events[i];
+                if (e is ChemistryTriggeredEvent || e is ClashEvent || e is ConductionEvent) _run.ChemistryTriggers++;
+                else if (e is EchoResonanceEvent) _run.EchoTriggers++;
+                else if (e is ActorDiedEvent) _run.EnemiesDefeated++;
+            }
+
+            if (_run.IsPrologue)
+            {
+                // Advance at most one guided tutorial step per command so instructions never skip ahead
+                int startStep = _run.PrologueStep;
+                for (int i = 0; i < res.Events.Count; i++)
+                {
+                    if (startStep == 0 && res.Events[i] is ActorMovedEvent) { _run.PrologueStep = 1; break; }
+                    if (startStep == 1 && (res.Events[i] is ClashEvent || res.Events[i] is ZoneInfusedEvent)) { _run.PrologueStep = 2; break; }
+                    if (startStep == 2 && (res.Events[i] is ConductionEvent || res.Events[i] is ChemistryTriggeredEvent)) { _run.PrologueStep = 3; break; }
+                }
+            }
+
+            if (_battleEngine.State.Phase == BattlePhase.Victory)
+            {
+                if (_run.IsPrologue)
+                {
+                    CompletePrologue(false);
+                    return res;
+                }
+                OnBattleVictory();
+            }
+            else if (_battleEngine.State.Phase == BattlePhase.Defeat)
+            {
+                if (_run.IsPrologue)
+                {
+                    StartPrologueBattle();
+                    return res;
+                }
+                OnBattleDefeat();
+            }
+            return res;
+        }
+
+        public bool UndoBattleStep()
+        {
+            if (_run.Screen != RunScreen.Battle) return false;
+            bool ok = _battleEngine.TryUndo();
+            if (ok && _run.IsPrologue && _run.PrologueStep > 0) _run.PrologueStep--;
+            return ok;
+        }
+
+        private void OnBattleVictory()
+        {
+            _run.PlayerHp = _battleEngine.State.Player.Hp;
+            _run.PlayerMaxHp = _battleEngine.State.Player.MaxHp;
+            _run.TotalTurns += _battleEngine.State.Turn;
+
+            bool isBoss = _run.StepIndex >= 4;
+            bool isElite = _run.StepIndex == 2;
+
+            if (isBoss && _run.ActIndex >= 2)
+            {
+                // Full 3-Act Victory!
+                FinishRun(true);
+                return;
+            }
+
+            int coins = isBoss ? 100 : (isElite ? 65 : 35 + _run.ActIndex * 10);
+            var reward = new RewardState
+            {
+                CoinsGained = coins,
+                CoinsClaimed = false,
+                SkipCoinBonus = 15
+            };
+
+            if (isElite || isBoss)
+            {
+                reward.CoreRewardId = RollUnownedCore();
+            }
+
+            var pool = _catalog.GetRewardPoolCards();
+            var picked = new HashSet<string>();
+            int tries = 0;
+            while (reward.CardChoices.Count < 3 && tries < 60)
+            {
+                tries++;
+                CardDefinition c = pool[_run.Rng.Range(0, pool.Count)];
+                if (picked.Add(c.Id)) reward.CardChoices.Add(c.Id);
+            }
+
+            _run.PendingReward = reward;
+            _run.Screen = RunScreen.Reward;
+        }
+
+        private void OnBattleDefeat()
+        {
+            _run.PlayerHp = 0;
+            _run.TotalTurns += _battleEngine.State.Turn;
+            FinishRun(false);
+        }
+
+        private void FinishRun(bool victory)
+        {
+            _run.Victory = victory;
+            _run.Screen = RunScreen.RunEnd;
+            int ash = (victory ? 60 : 12) + _run.ActIndex * 18 + _run.StepIndex * 4 + _run.AscensionLevel * 8;
+            _run.AshEarnedThisRun = ash;
+            _meta.Ash += ash;
+            _meta.TotalRunsPlayed++;
+            UnlockMemoryForRun(victory);
+            if (victory)
+            {
+                _meta.TotalWins++;
+                if (_run.AscensionLevel >= _meta.MaxAscensionUnlocked && _meta.MaxAscensionUnlocked < 10)
+                    _meta.MaxAscensionUnlocked++;
+            }
+        }
+
+        private void UnlockMemoryForRun(bool victory)
+        {
+            if (_meta.UnlockedMemories == null) _meta.UnlockedMemories = new List<string>();
+            if (!_meta.UnlockedMemories.Contains("mem_first_ash"))
+                _meta.UnlockedMemories.Add("mem_first_ash");
+            if (_run.ActIndex >= 1 && !_meta.UnlockedMemories.Contains("mem_cinder_oath"))
+                _meta.UnlockedMemories.Add("mem_cinder_oath");
+            if (_run.ActIndex >= 2 && !_meta.UnlockedMemories.Contains("mem_thunder_truth"))
+                _meta.UnlockedMemories.Add("mem_thunder_truth");
+            if (victory && !_meta.UnlockedMemories.Contains("mem_sovereign_revelation"))
+                _meta.UnlockedMemories.Add("mem_sovereign_revelation");
+        }
+
+        public bool ClaimRewardCoins()
+        {
+            if (_run.Screen != RunScreen.Reward || _run.PendingReward == null || _run.PendingReward.CoinsClaimed) return false;
+            _run.Coins += _run.PendingReward.CoinsGained;
+            _run.PendingReward.CoinsClaimed = true;
+            return true;
+        }
+
+        public bool ClaimRewardCore()
+        {
+            if (_run.Screen != RunScreen.Reward || _run.PendingReward == null || _run.PendingReward.CoreClaimed || string.IsNullOrEmpty(_run.PendingReward.CoreRewardId))
+                return false;
+            if (!_run.OwnedCoreIds.Contains(_run.PendingReward.CoreRewardId))
+                _run.OwnedCoreIds.Add(_run.PendingReward.CoreRewardId);
+            _run.PendingReward.CoreClaimed = true;
+            return true;
+        }
+
+        public bool PickRewardCard(int choiceIndex)
+        {
+            if (_run.Screen != RunScreen.Reward || _run.PendingReward == null || _run.PendingReward.CardChosen) return false;
+            if (choiceIndex < 0 || choiceIndex >= _run.PendingReward.CardChoices.Count) return false;
+
+            string cardId = _run.PendingReward.CardChoices[choiceIndex];
+            _run.MasterDeck.Add(new CardInstance { InstanceId = _nextMasterCardId++, CardId = cardId, Upgraded = false });
+            _run.PendingReward.CardChosen = true;
+            return true;
+        }
+
+        public bool SkipRewardCard()
+        {
+            if (_run.Screen != RunScreen.Reward || _run.PendingReward == null || _run.PendingReward.CardChosen) return false;
+            _run.Coins += _run.PendingReward.SkipCoinBonus;
+            _run.PendingReward.CardChosen = true;
+            return true;
+        }
+
+        public bool LeaveReward()
+        {
+            if (_run.Screen != RunScreen.Reward) return false;
+            if (_run.PendingReward != null && !_run.PendingReward.CoinsClaimed) ClaimRewardCoins();
+            if (_run.PendingReward != null && !_run.PendingReward.CoreClaimed && !string.IsNullOrEmpty(_run.PendingReward.CoreRewardId)) ClaimRewardCore();
+            _run.PendingReward = null;
+            AdvanceAfterNode();
+            return true;
+        }
+
+        private void OpenShop()
+        {
+            var shop = new ShopState
+            {
+                RemoveCardPrice = 55 + _run.CardsRemovedCount * 25,
+                RefreshPrice = 40
+            };
+            PopulateShopOffers(shop);
+            _run.CurrentShop = shop;
+            _run.Screen = RunScreen.Shop;
+        }
+
+        private void PopulateShopOffers(ShopState shop)
+        {
+            shop.Cards.Clear();
+            shop.Cores.Clear();
+            var pool = _catalog.GetRewardPoolCards();
+            var used = new HashSet<string>();
+            int tries = 0;
+            while (shop.Cards.Count < 5 && tries < 80)
+            {
+                tries++;
+                CardDefinition c = pool[_run.Rng.Range(0, pool.Count)];
+                if (!used.Add(c.Id)) continue;
+                bool upg = _run.ActIndex >= 1 && _run.Rng.Range(0, 100) < 25;
+                int price = c.CoinPrice + (upg ? 25 : 0);
+                shop.Cards.Add(new ShopCardOffer { OfferIndex = shop.Cards.Count, CardId = c.Id, Upgraded = upg, Price = price });
+            }
+
+            for (int k = 0; k < 2; k++)
+            {
+                string cid = RollUnownedCore(shop.Cores);
+                if (!string.IsNullOrEmpty(cid))
+                {
+                    CorridorCoreDefinition def = _catalog.GetCore(cid);
+                    shop.Cores.Add(new ShopCoreOffer { OfferIndex = shop.Cores.Count, CoreId = cid, Price = def.CoinPrice });
+                }
+            }
+        }
+
+        public bool BuyShopCard(int offerIndex, out string msg)
+        {
+            msg = "";
+            if (_run.Screen != RunScreen.Shop || _run.CurrentShop == null) { msg = "不在商店"; return false; }
+            if (offerIndex < 0 || offerIndex >= _run.CurrentShop.Cards.Count) { msg = "无效商品"; return false; }
+            ShopCardOffer offer = _run.CurrentShop.Cards[offerIndex];
+            if (offer.Sold) { msg = "已售罄"; return false; }
+            if (_run.Coins < offer.Price) { msg = "晶币不足"; return false; }
+
+            _run.Coins -= offer.Price;
+            offer.Sold = true;
+            _run.MasterDeck.Add(new CardInstance { InstanceId = _nextMasterCardId++, CardId = offer.CardId, Upgraded = offer.Upgraded });
+            msg = "已购入卡牌";
+            return true;
+        }
+
+        public bool BuyShopCore(int offerIndex, out string msg)
+        {
+            msg = "";
+            if (_run.Screen != RunScreen.Shop || _run.CurrentShop == null) { msg = "不在商店"; return false; }
+            if (offerIndex < 0 || offerIndex >= _run.CurrentShop.Cores.Count) { msg = "无效核心"; return false; }
+            ShopCoreOffer offer = _run.CurrentShop.Cores[offerIndex];
+            if (offer.Sold) { msg = "已售罄"; return false; }
+            if (_run.Coins < offer.Price) { msg = "晶币不足"; return false; }
+
+            _run.Coins -= offer.Price;
+            offer.Sold = true;
+            if (!_run.OwnedCoreIds.Contains(offer.CoreId)) _run.OwnedCoreIds.Add(offer.CoreId);
+            msg = "已装配回廊核心";
+            return true;
+        }
+
+        public bool BurnDeckCardInShop(int cardInstanceId, out string msg)
+        {
+            msg = "";
+            if (_run.Screen != RunScreen.Shop || _run.CurrentShop == null) { msg = "不在商店"; return false; }
+            if (_run.CurrentShop.RemovedCardHere) { msg = "本驿站已使用过烬炉删牌"; return false; }
+            if (_run.MasterDeck.Count <= 5) { msg = "牌组至少保留 5 张"; return false; }
+            if (_run.Coins < _run.CurrentShop.RemoveCardPrice) { msg = "晶币不足"; return false; }
+
+            int idx = _run.MasterDeck.FindIndex(c => c.InstanceId == cardInstanceId);
+            if (idx < 0) { msg = "未找到该牌"; return false; }
+
+            _run.Coins -= _run.CurrentShop.RemoveCardPrice;
+            _run.MasterDeck.RemoveAt(idx);
+            _run.CurrentShop.RemovedCardHere = true;
+            _run.CardsRemovedCount++;
+            if (_run.OwnedCoreIds.Contains("core_ash_furnace"))
+            {
+                _run.PlayerMaxHp += 3;
+                _run.PlayerHp += 3;
+            }
+            msg = "卡牌已化作余烬，牌组更精炼了！";
+            return true;
+        }
+
+        public bool RefreshShop(out string msg)
+        {
+            msg = "";
+            if (_run.Screen != RunScreen.Shop || _run.CurrentShop == null) { msg = "不在商店"; return false; }
+            if (_run.CurrentShop.RefreshedHere) { msg = "本驿站仅可刷新一次"; return false; }
+            if (_run.Coins < _run.CurrentShop.RefreshPrice) { msg = "晶币不足"; return false; }
+
+            _run.Coins -= _run.CurrentShop.RefreshPrice;
+            _run.CurrentShop.RefreshedHere = true;
+            PopulateShopOffers(_run.CurrentShop);
+            msg = "商店货架已刷新";
+            return true;
+        }
+
+        public bool LeaveShop()
+        {
+            if (_run.Screen != RunScreen.Shop) return false;
+            _run.CurrentShop = null;
+            AdvanceAfterNode();
+            return true;
+        }
+
+        public bool UseCampfireRest(out string msg)
+        {
+            msg = "";
+            if (_run.Screen != RunScreen.Campfire || _run.CampfireUsed) { msg = "无法休整"; return false; }
+            float pct = _run.AscensionLevel >= 2 ? 0.25f : 0.35f;
+            int heal = (int)Math.Round(_run.PlayerMaxHp * pct);
+            int before = _run.PlayerHp;
+            _run.PlayerHp = Math.Min(_run.PlayerMaxHp, _run.PlayerHp + heal);
+            _run.CampfireUsed = true;
+            msg = "在熔炉旁调息，回复了 " + (_run.PlayerHp - before) + " 点生命。";
+            return true;
+        }
+
+        public bool UseCampfireUpgrade(int cardInstanceId, out string msg)
+        {
+            msg = "";
+            if (_run.Screen != RunScreen.Campfire || _run.CampfireUsed) { msg = "无法锻造"; return false; }
+            CardInstance ci = _run.MasterDeck.Find(c => c.InstanceId == cardInstanceId);
+            if (ci == null || ci.Upgraded) { msg = "该牌不可升级"; return false; }
+            CardDefinition def = _catalog.GetCard(ci.CardId);
+            if (def == null || def.Category == CardCategory.Curse) { msg = "诅咒不可升级"; return false; }
+
+            ci.Upgraded = true;
+            _run.CampfireUsed = true;
+            msg = "锻造成功：「" + def.DisplayName + "+」已强化！";
+            return true;
+        }
+
+        public bool UseCampfireInfuse(ZoneTerrain terrain, out string msg)
+        {
+            msg = "";
+            if (_run.Screen != RunScreen.Campfire || _run.CampfireUsed) { msg = "无法拓印"; return false; }
+            _run.NextBattlePresetTerrain = terrain;
+            _run.CampfireUsed = true;
+            msg = "已拓印地脉石：下一场战斗前廊起手为 " + terrain;
+            return true;
+        }
+
+        public bool LeaveCampfire()
+        {
+            if (_run.Screen != RunScreen.Campfire) return false;
+            AdvanceAfterNode();
+            return true;
+        }
+
+        private void OpenRandomEvent()
+        {
+            int pick = _run.Rng.Range(0, 4);
+            ActiveEventState evt;
+            if (pick == 0)
+            {
+                evt = new ActiveEventState
+                {
+                    EventId = "evt_arcane_altar",
+                    Title = "古廊元素祭坛",
+                    Body = "一座刻满六元符文的黑曜石祭坛在暗影中脉动，石台中央悬浮着一枚微光核心。",
+                    Choices = new List<EventChoiceSpec>
+                    {
+                        new EventChoiceSpec { Index = 0, Label = "献祭鲜血（-12 生命）", Hint = "获得 1 枚随机「回廊核心」" },
+                        new EventChoiceSpec { Index = 1, Label = "汲取残余晶能", Hint = "获得 55 晶币" },
+                        new EventChoiceSpec { Index = 2, Label = "静默绕行", Hint = "回复 8 点生命" }
+                    }
+                };
+            }
+            else if (pick == 1)
+            {
+                evt = new ActiveEventState
+                {
+                    EventId = "evt_leyline_mirror",
+                    Title = "镜像魔泉",
+                    Body = "廊道尽头浮现一面静止的水银魔镜，映出你手中法杖的倒影。",
+                    Choices = new List<EventChoiceSpec>
+                    {
+                        new EventChoiceSpec { Index = 0, Label = "投入 1 张基础牌淬炼", Hint = "随机升级牌组中 2 张未升级的卡牌" },
+                        new EventChoiceSpec { Index = 1, Label = "凝视镜中裂缝", Hint = "获得 1 张随机高阶牌，生命 -6" },
+                        new EventChoiceSpec { Index = 2, Label = "离开魔泉", Hint = "无事发生，安全前行" }
+                    }
+                };
+            }
+            else if (pick == 2)
+            {
+                evt = new ActiveEventState
+                {
+                    EventId = "evt_ember_peddler",
+                    Title = "盲眼灰烬行商",
+                    Body = "披着焦黑斗篷的行商盘坐在石柱阴影下，提灯里燃烧着青色鬼火。",
+                    Choices = new List<EventChoiceSpec>
+                    {
+                        new EventChoiceSpec { Index = 0, Label = "以 45 晶币换取秘术", Hint = "获得 1 张已升级的随机卡牌", Enabled = _run.Coins >= 45 },
+                        new EventChoiceSpec { Index = 1, Label = "请他焚毁一张累赘", Hint = "免费移除牌组中 1 张最旧的普通牌" },
+                        new EventChoiceSpec { Index = 2, Label = "告辞", Hint = "获得 20 晶币赠礼" }
+                    }
+                };
+            }
+            else
+            {
+                evt = new ActiveEventState
+                {
+                    EventId = "evt_storm_shrine",
+                    Title = "回响共鸣碑",
+                    Body = "三块悬空的晶石正在同步共振，空气中弥漫着臭氧与松香的气息。",
+                    Choices = new List<EventChoiceSpec>
+                    {
+                        new EventChoiceSpec { Index = 0, Label = "调谐自身血脉", Hint = "最大生命 +8 并回复 8 点生命" },
+                        new EventChoiceSpec { Index = 1, Label = "铭刻雷域地脉", Hint = "下场战斗前廊起手为「雷域」并获 35 晶币" }
+                    }
+                };
+            }
+
+            _run.CurrentEvent = evt;
+            _run.Screen = RunScreen.Event;
+        }
+
+        public bool ResolveEventChoice(int choiceIndex)
+        {
+            if (_run.Screen != RunScreen.Event || _run.CurrentEvent == null || _run.CurrentEvent.Resolved) return false;
+            ActiveEventState ev = _run.CurrentEvent;
+            if (choiceIndex < 0 || choiceIndex >= ev.Choices.Count || !ev.Choices[choiceIndex].Enabled) return false;
+
+            if (ev.EventId == "evt_arcane_altar")
+            {
+                if (choiceIndex == 0)
+                {
+                    _run.PlayerHp = Math.Max(1, _run.PlayerHp - 12);
+                    string cid = RollUnownedCore();
+                    if (!string.IsNullOrEmpty(cid))
+                    {
+                        _run.OwnedCoreIds.Add(cid);
+                        ev.OutcomeText = "鲜血点亮祭坛！获得了回廊核心「" + _catalog.GetCore(cid).DisplayName + "」。";
+                    }
+                    else
+                    {
+                        _run.Coins += 90;
+                        ev.OutcomeText = "你已集齐全部核心，祭坛化作 90 晶币落入囊中。";
+                    }
+                }
+                else if (choiceIndex == 1)
+                {
+                    _run.Coins += 55;
+                    ev.OutcomeText = "你收集了 55 枚凝结的回廊晶币。";
+                }
+                else
+                {
+                    _run.PlayerHp = Math.Min(_run.PlayerMaxHp, _run.PlayerHp + 8);
+                    ev.OutcomeText = "你在廊柱旁稍作喘息，回复了 8 点生命。";
+                }
+            }
+            else if (ev.EventId == "evt_leyline_mirror")
+            {
+                if (choiceIndex == 0)
+                {
+                    int upgCount = 0;
+                    for (int i = 0; i < _run.MasterDeck.Count && upgCount < 2; i++)
+                    {
+                        if (!_run.MasterDeck[i].Upgraded && _catalog.GetCard(_run.MasterDeck[i].CardId).Category != CardCategory.Curse)
+                        {
+                            _run.MasterDeck[i].Upgraded = true;
+                            upgCount++;
+                        }
+                    }
+                    ev.OutcomeText = "魔镜闪过银辉，成功淬炼升级了 " + upgCount + " 张卡牌！";
+                }
+                else if (choiceIndex == 1)
+                {
+                    _run.PlayerHp = Math.Max(1, _run.PlayerHp - 6);
+                    var pool = _catalog.GetRewardPoolCards();
+                    CardDefinition picked = pool[_run.Rng.Range(0, pool.Count)];
+                    _run.MasterDeck.Add(new CardInstance { InstanceId = _nextMasterCardId++, CardId = picked.Id, Upgraded = true });
+                    ev.OutcomeText = "裂缝中跃出一张「" + picked.DisplayName + "+」，代价是 6 点生命。";
+                }
+                else
+                {
+                    ev.OutcomeText = "你克制了好奇心，继续向回廊深处迈进。";
+                }
+            }
+            else if (ev.EventId == "evt_ember_peddler")
+            {
+                if (choiceIndex == 0 && _run.Coins >= 45)
+                {
+                    _run.Coins -= 45;
+                    var pool = _catalog.GetRewardPoolCards();
+                    CardDefinition picked = pool[_run.Rng.Range(0, pool.Count)];
+                    _run.MasterDeck.Add(new CardInstance { InstanceId = _nextMasterCardId++, CardId = picked.Id, Upgraded = true });
+                    ev.OutcomeText = "行商递给你一张泛光的「" + picked.DisplayName + "+」。";
+                }
+                else if (choiceIndex == 1 && _run.MasterDeck.Count > 5)
+                {
+                    CardInstance removed = _run.MasterDeck[0];
+                    _run.MasterDeck.RemoveAt(0);
+                    ev.OutcomeText = "青火吞没了「" + _catalog.GetCard(removed.CardId).DisplayName + "」，牌组更轻盈了。";
+                }
+                else
+                {
+                    _run.Coins += 20;
+                    ev.OutcomeText = "行商抛来 20 晶币作为路费。";
+                }
+            }
+            else
+            {
+                if (choiceIndex == 0)
+                {
+                    _run.PlayerMaxHp += 8;
+                    _run.PlayerHp = Math.Min(_run.PlayerMaxHp, _run.PlayerHp + 8);
+                    ev.OutcomeText = "元素共鸣重塑了你的经脉，最大生命 +8！";
+                }
+                else
+                {
+                    _run.NextBattlePresetTerrain = ZoneTerrain.Charged;
+                    _run.Coins += 35;
+                    ev.OutcomeText = "雷域印记已铭刻，下场战斗前廊起手为「雷域」，并获 35 晶币！";
+                }
+            }
+
+            ev.Resolved = true;
+            return true;
+        }
+
+        public bool LeaveEvent()
+        {
+            if (_run.Screen != RunScreen.Event || _run.CurrentEvent == null || !_run.CurrentEvent.Resolved) return false;
+            _run.CurrentEvent = null;
+            AdvanceAfterNode();
+            return true;
+        }
+
+        public void ReturnToMenu()
+        {
+            _run.Screen = RunScreen.MainMenu;
+        }
+
+        private void AdvanceAfterNode()
+        {
+            if (_run.StepIndex >= 4)
+            {
+                // Cleared Act Boss -> advance to next Act with full HP!
+                _run.ActIndex++;
+                _run.StepIndex = 0;
+                _run.PlayerHp = _run.PlayerMaxHp;
+                _run.LastNotice = _run.ActIndex == 1 ? "踏入第 2 幕 · 水雷回廊（生命已全额回复）" : "踏入第 3 幕 · 暗影终廊（生命已全额回复）";
+            }
+            else
+            {
+                _run.StepIndex++;
+            }
+            _run.Screen = RunScreen.CorridorMap;
+            GenerateDoorsForCurrentStep();
+        }
+
+        private EncounterDefinition FindEncounter(string id)
+        {
+            for (int act = 0; act < 3; act++)
+            {
+                var list = _catalog.GetEncountersForAct(act);
+                for (int i = 0; i < list.Count; i++)
+                    if (list[i].Id == id) return list[i];
+            }
+            return _catalog.GetEncountersForAct(0)[0];
+        }
+
+        private string RollUnownedCore(List<ShopCoreOffer> excludeOffers = null)
+        {
+            string[] all = new[] { "core_tuning_fork", "core_reversal_hourglass", "core_ash_furnace", "core_twin_crystal", "core_frost_fire" };
+            var avail = new List<string>();
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (_run.OwnedCoreIds.Contains(all[i])) continue;
+                bool dup = false;
+                if (excludeOffers != null)
+                {
+                    for (int j = 0; j < excludeOffers.Count; j++)
+                        if (excludeOffers[j].CoreId == all[i]) dup = true;
+                }
+                if (!dup) avail.Add(all[i]);
+            }
+            if (avail.Count == 0) return null;
+            return avail[_run.Rng.Range(0, avail.Count)];
+        }
+    }
+}
