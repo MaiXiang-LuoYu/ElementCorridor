@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>元素回廊 · 失落织廊者</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app-root">
+    <!-- Persistent Top Bar (Visible during Run) -->
+    <header id="topbar" class="hidden">
+      <div class="tb-left">
+        <span class="brand-mini">元素回廊</span>
+        <span id="tb-act" class="pill pill-gold">第 1 幕 · 火之回廊</span>
+        <span id="tb-step" class="pill">进度 1/5</span>
+        <span id="tb-asc" class="pill pill-purple hidden">蚀刻 0</span>
+      </div>
+      <div class="tb-center">
+        <div id="tb-cores" class="cores-strip"></div>
+      </div>
+      <div class="tb-right">
+        <span id="tb-hp" class="stat-chip stat-hp">生命 80/80</span>
+        <span id="tb-coins" class="stat-chip stat-coin">晶币 65</span>
+        <span id="tb-ash" class="stat-chip stat-ash">余烬 0</span>
+        <button id="btn-deck-view" class="icon-btn">牌组 <span id="tb-deck-count">10</span></button>
+        <button id="btn-speed" class="icon-btn" title="演出速度">1.5x</button>
+        <button id="btn-settings" class="icon-btn">菜单 (Esc)</button>
+      </div>
+    </header>
+
+    <!-- PROLOGUE ATMOSPHERIC STORY CURTAIN -->
+    <div id="story-curtain" class="hidden">
+      <div class="curtain-inner">
+        <div class="curtain-lantern"></div>
+        <div id="curtain-speaker" class="curtain-speaker"></div>
+        <p id="curtain-text" class="curtain-text"></p>
+        <div class="curtain-actions">
+          <button id="btn-curtain-next" class="btn-primary">继续</button>
+          <button id="btn-curtain-skip" class="btn-ghost">跳过序章</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SCREEN 1: MAIN MENU + STAFF SELECTION -->
+    <section id="screen-menu" class="screen">
+      <div class="menu-bg"></div>
+      <div class="menu-content">
+        <div class="menu-header">
+          <div class="menu-badge">脚下的回廊，就是你的武器 · 地形推拉 × 元素连锁</div>
+          <h1 class="game-title">元素回廊</h1>
+          <p class="game-subtitle">失落织廊者的百年归途 — 推离破招 · 染地传导 · 揭开回廊真相</p>
+          <div class="menu-meta-bar">
+            <span class="stat-chip stat-ash">局外余烬 <b id="menu-ash">0</b></span>
+            <span class="stat-chip">通关 <b id="menu-wins">0</b> / <b id="menu-runs">0</b> 局</span>
+            <span class="stat-chip pill-purple">最高蚀刻 <b id="menu-max-asc">0</b></span>
+            <button id="btn-open-memories" class="btn-sm btn-gold-outline">回廊记忆册 (<span id="menu-mem-count">0</span>/7)</button>
+          </div>
+        </div>
+
+        <div class="staff-grid" id="staff-grid"></div>
+
+        <div class="menu-controls">
+          <button id="btn-replay-prologue" class="btn-ghost">序章教学战（30秒上手）</button>
+          <div class="control-group">
+            <label>蚀刻难度</label>
+            <div class="stepper">
+              <button id="asc-minus" class="btn-sm">−</button>
+              <span id="asc-val">0</span>
+              <button id="asc-plus" class="btn-sm">+</button>
+            </div>
+          </div>
+          <div class="control-group">
+            <label>自定义种子</label>
+            <input id="seed-input" type="text" placeholder="留空随机" maxlength="10" />
+          </div>
+          <button id="btn-start-run" class="btn-primary btn-xl">踏入元素回廊</button>
+          <button id="btn-menu-settings" class="btn-ghost">设置</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 2: CORRIDOR DOORS MAP -->
+    <section id="screen-map" class="screen hidden">
+      <div class="panel-center">
+        <div class="map-progress" id="map-progress"></div>
+        <h2 id="map-title" class="screen-title">选择下一扇回廊之门</h2>
+        <p id="map-notice" class="screen-sub"></p>
+        <div id="doors-grid" class="doors-grid"></div>
+      </div>
+    </section>
+
+    <!-- SCREEN 3: BATTLE ARENA -->
+    <section id="screen-battle" class="screen hidden">
+      <div id="battle-stage">
+        <div class="battle-backdrop"></div>
+        <canvas id="vfx-canvas"></canvas>
+
+        <!-- Guided Prologue / Story Dialogue Banner -->
+        <div id="dialogue-banner" class="hidden">
+          <div class="dlg-lantern"></div>
+          <div class="dlg-body">
+            <div class="dlg-head">
+              <span id="dlg-speaker" class="dlg-speaker">提灯残响 · 琳</span>
+              <span id="dlg-badge" class="dlg-badge hidden"></span>
+            </div>
+            <div id="dlg-text" class="dlg-text"></div>
+          </div>
+          <button id="btn-skip-prologue" class="btn-xs hidden">跳过教学</button>
+          <button id="btn-close-dlg" class="btn-xs">✕</button>
+        </div>
+
+        <!-- Zero-Drift Reaction/Disruption Preview Banner -->
+        <div id="preview-banner" class="hidden"></div>
+
+        <!-- Battlefield Entities: Hero Left, 3 Perspective Corridor Floor Slabs Right -->
+        <div class="arena-floor">
+          <!-- Hero Pedestal -->
+          <div id="hero-area">
+            <div class="hero-sprite-wrap" id="hero-sprite-wrap">
+              <img src="assets/hero_mage.png" alt="织廊者" class="actor-img hero-img" id="hero-img" />
+              <div id="hero-ward-aura" class="ward-aura hidden"></div>
+            </div>
+            <div class="actor-hud hero-hud">
+              <div class="hp-bar-wrap">
+                <div class="hp-bar-fill hero-hp-fill" id="hero-hp-fill"></div>
+                <span class="hp-bar-text" id="hero-hp-text">80 / 80</span>
+              </div>
+              <div class="hero-subrow">
+                <div class="ap-orb" id="hero-ap-orb" title="行动点">
+                  <span id="hero-ap-text">3/3</span>
+                  <small>AP</small>
+                </div>
+                <div id="hero-ward-badge" class="ward-badge hidden"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3 Integrated Living Corridor Floor Slabs -->
+          <div id="corridor-zones">
+            <div class="zone-slab" data-zone="0" id="zone-0">
+              <div class="zone-enemies" id="zone-enemies-0"></div>
+              <div class="zone-rune-plate" id="zone-plate-0">
+                <span class="zone-name">前廊 · 近战</span>
+                <span class="zone-terrain-tag" id="zone-tag-0">静谧</span>
+              </div>
+            </div>
+            <div class="zone-slab" data-zone="1" id="zone-1">
+              <div class="zone-enemies" id="zone-enemies-1"></div>
+              <div class="zone-rune-plate" id="zone-plate-1">
+                <span class="zone-name">中廊 · 交锋</span>
+                <span class="zone-terrain-tag" id="zone-tag-1">静谧</span>
+              </div>
+            </div>
+            <div class="zone-slab" data-zone="2" id="zone-2">
+              <div class="zone-enemies" id="zone-enemies-2"></div>
+              <div class="zone-rune-plate" id="zone-plate-2">
+                <span class="zone-name">终廊 · 施法</span>
+                <span class="zone-terrain-tag" id="zone-tag-2">静谧</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Hand & Combat Controls -->
+        <div id="battle-bottom">
+          <div class="pile-cluster left-piles">
+            <button id="btn-draw-pile" class="pile-btn" title="抽牌堆 (D)">
+              <span class="pile-num" id="draw-count">5</span>
+              <small>抽牌堆</small>
+            </button>
+            <button id="btn-battle-log" class="pile-btn pile-btn-sm" title="战报">
+              <span class="pile-num" style="font-size:13px">战报</span>
+              <small>记录</small>
+            </button>
+          </div>
+
+          <div id="hand-fan"></div>
+
+          <div class="pile-cluster right-piles">
+            <button id="btn-undo" class="btn-undo hidden" title="撤回上一步 (Z)">↩ 撤回 (Z)</button>
+            <button id="btn-end-turn" class="btn-end-turn" title="结束回合 (E / Space)">
+              <span>结束回合</span>
+              <small id="turn-label">回合 1</small>
+            </button>
+            <div class="pile-mini-row">
+              <button id="btn-discard-pile" class="pile-btn pile-btn-sm" title="弃牌堆 (A)">
+                <span class="pile-num" id="discard-count">0</span>
+                <small>弃牌</small>
+              </button>
+              <button id="btn-exhaust-pile" class="pile-btn pile-btn-sm" title="消耗堆">
+                <span class="pile-num" id="exhaust-count">0</span>
+                <small>消耗</small>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Collapsible Battle Log Drawer -->
+        <aside id="battle-log-drawer" class="hidden">
+          <div class="drawer-head">
+            <span>战斗记录</span>
+            <button id="btn-close-log" class="btn-xs">✕</button>
+          </div>
+          <div id="battle-log-list"></div>
+        </aside>
+
+        <!-- SVG Dynamic Bezier Targeting Arrow -->
+        <svg id="targeting-svg" class="hidden" width="100%" height="100%">
+          <defs>
+            <filter id="arrow-glow">
+              <feGaussianBlur stdDeviation="3" result="blur" />
+              <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+            </filter>
+          </defs>
+          <path id="targeting-path" d="" fill="none" stroke-width="5" stroke-linecap="round" stroke-dasharray="10 8" filter="url(#arrow-glow)" />
+          <polygon id="targeting-head" points="0,-10 22,0 0,10" filter="url(#arrow-glow)" />
+        </svg>
+      </div>
+    </section>
+
+    <!-- SCREEN 4: REWARD -->
+    <section id="screen-reward" class="screen hidden">
+      <div class="panel-center">
+        <h2 class="screen-title">战利品结算</h2>
+        <div id="reward-loot-row" class="loot-row"></div>
+        <h3 class="section-sub">选择一张卡牌加入牌组（或跳过换取晶币）</h3>
+        <div id="reward-cards" class="cards-row"></div>
+        <div class="action-row">
+          <button id="btn-reward-skip" class="btn-ghost">跳过选牌（+15 晶币）</button>
+          <button id="btn-reward-leave" class="btn-primary">继续前进</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 5: RELAY SHOP -->
+    <section id="screen-shop" class="screen hidden">
+      <div class="panel-center panel-wide">
+        <div class="shop-head">
+          <div>
+            <h2 class="screen-title">回廊驿站</h2>
+            <p class="screen-sub">使用局内晶币强化构筑 · 每次进店货架锁定</p>
+          </div>
+          <div class="shop-actions">
+            <button id="btn-shop-burn" class="btn-danger">烬炉删牌 (<span id="shop-burn-price">55</span> 晶币)</button>
+            <button id="btn-shop-refresh" class="btn-ghost">刷新货架 (<span id="shop-refresh-price">40</span> 晶币)</button>
+            <button id="btn-shop-leave" class="btn-primary">离开驿站</button>
+          </div>
+        </div>
+        <div class="shop-section-label">可购卡牌</div>
+        <div id="shop-cards" class="cards-row"></div>
+        <div class="shop-section-label">回廊核心（规则级被动）</div>
+        <div id="shop-cores" class="cores-grid"></div>
+      </div>
+    </section>
+
+    <!-- SCREEN 6: FORGE CAMPFIRE -->
+    <section id="screen-campfire" class="screen hidden">
+      <div class="panel-center">
+        <h2 class="screen-title">熔炉营地</h2>
+        <p id="campfire-msg" class="screen-sub">在迎战领主前选择一项休整方式</p>
+        <div id="campfire-options" class="doors-grid"></div>
+        <div class="action-row">
+          <button id="btn-campfire-leave" class="btn-primary">启程前往领主之门</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 7: RANDOM EVENT -->
+    <section id="screen-event" class="screen hidden">
+      <div class="panel-center event-box">
+        <div class="event-badge">回廊奇遇</div>
+        <h2 id="event-title" class="screen-title"></h2>
+        <p id="event-body" class="event-body"></p>
+        <div id="event-choices" class="event-choices"></div>
+        <div id="event-outcome" class="event-outcome hidden"></div>
+        <div class="action-row">
+          <button id="btn-event-leave" class="btn-primary hidden">继续前进</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 8: RUN END + EMOTIONAL STORY CLIMAX -->
+    <section id="screen-end" class="screen hidden">
+      <div class="panel-center end-box">
+        <h1 id="end-title" class="game-title"></h1>
+        <p id="end-sub" class="screen-sub"></p>
+        <div id="end-story-box" class="end-story-box"></div>
+        <div id="end-choices" class="event-choices hidden"></div>
+        <div id="end-stats" class="end-stats-grid"></div>
+        <div class="action-row">
+          <button id="btn-end-menu" class="btn-primary btn-xl">返回主界面</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODAL: MEMORY CODEX -->
+    <div id="modal-memories" class="modal hidden">
+      <div class="modal-card modal-wide">
+        <div class="modal-head">
+          <h3>回廊记忆册 · 真相碎片</h3>
+          <button id="btn-close-memories" class="btn-xs">✕ Esc</button>
+        </div>
+        <p class="modal-sub">每一次深入或化作余烬，都在拼凑出百年前那场封印的真相。</p>
+        <div id="memories-list" class="memories-list"></div>
+      </div>
+    </div>
+
+    <!-- MODAL: DECK / PILE / BURN / UPGRADE PICKER -->
+    <div id="modal-deck" class="modal hidden">
+      <div class="modal-card modal-wide">
+        <div class="modal-head">
+          <h3 id="modal-deck-title">当前牌组</h3>
+          <button id="btn-close-deck" class="btn-xs">✕ Esc</button>
+        </div>
+        <p id="modal-deck-sub" class="modal-sub"></p>
+        <div id="modal-deck-grid" class="deck-grid"></div>
+      </div>
+    </div>
+
+    <!-- MODAL: SETTINGS / PAUSE -->
+    <div id="modal-settings" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h3>设置与菜单</h3>
+          <button id="btn-close-settings" class="btn-xs">✕ Esc</button>
+        </div>
+        <div class="setting-row">
+          <span>音效音量</span>
+          <input id="set-sfx-vol" type="range" min="0" max="100" value="75" />
+          <span id="set-sfx-label">75%</span>
+        </div>
+        <div class="setting-row">
+          <span>氛围音乐 (BGM)</span>
+          <input id="set-bgm-vol" type="range" min="0" max="100" value="40" />
+          <span id="set-bgm-label">40%</span>
+        </div>
+        <div class="setting-row">
+          <span>静音开关</span>
+          <button id="btn-mute" class="btn-sm">开启声音</button>
+        </div>
+        <div class="setting-row">
+          <span>演出速度</span>
+          <div class="speed-group">
+            <button class="btn-sm spd-opt" data-spd="1">1.0x</button>
+            <button class="btn-sm spd-opt active" data-spd="1.5">1.5x</button>
+            <button class="btn-sm spd-opt" data-spd="2">2.0x</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span>全屏切换</span>
+          <button id="btn-fullscreen" class="btn-sm">切换全屏 (F11)</button>
+        </div>
+        <div class="modal-footer">
+          <button id="btn-return-menu" class="btn-ghost">返回主菜单</button>
+          <button id="btn-quit-app" class="btn-danger">退出游戏</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="tooltip" class="hidden"></div>
+    <div id="toast" class="hidden"></div>
+  </div>
+
+  <script src="story.js"></script>
+  <script src="audio.js"></script>
+  <script src="vfx.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

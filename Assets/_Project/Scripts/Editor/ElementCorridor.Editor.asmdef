@@ -1,0 +1,20 @@
+{
+  "name": "ElementCorridor.Editor",
+  "rootNamespace": "ElementCorridor.Editor",
+  "references": [
+    "ElementCorridor.Domain",
+    "ElementCorridor.Data",
+    "ElementCorridor.Presentation"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
