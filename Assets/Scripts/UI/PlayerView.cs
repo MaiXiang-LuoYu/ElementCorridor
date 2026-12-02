@@ -45,7 +45,7 @@ namespace ElementCorridor
             prt.anchoredPosition = Ui.V(0, -26);
             prt.sizeDelta = Ui.V(190, 156);
 
-            MakeBar("hp", -182, new Color(0.85f, 0.3f, 0.3f), out _hpFill);
+            MakeBar("hp", -182, new Color(0.27f, 0.78f, 0.43f), out _hpFill);
             _hpText = MakeText("hptext", -182, 16);
             MakeBar("ap", -206, new Color(0.36f, 0.83f, 0.6f), out _apFill);
             _apText = MakeText("aptext", -206, 16);

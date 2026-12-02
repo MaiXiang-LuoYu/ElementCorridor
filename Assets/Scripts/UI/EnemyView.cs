@@ -1,6 +1,6 @@
 // ============================================================
-// EnemyView.cs —— 敌人视图（UGUI），对应敌人实体 + 行动预告
-// 透明3D小模型，点击选中为目标；下方保留原状态与行动预告。
+// EnemyView.cs —— 敌人视图（UGUI），对应敌人实体与悬浮属性入口
+// 透明3D小模型，点击选中为目标；属性与行动预告由名字悬浮栏展示。
 // ============================================================
 using System.Collections;
 using System.Text;
@@ -10,7 +10,7 @@ using UnityEngine.UI;
 
 namespace ElementCorridor
 {
-    public class EnemyView : MonoBehaviour, IPointerClickHandler
+    public class EnemyView : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler
     {
         public EnemyState state;
         public EnemyData data;
@@ -21,7 +21,6 @@ namespace ElementCorridor
         Text _tag;
         Image _hpFill;
         Text _hpText;
-        Text _intent;
         Text _marks;
         bool _dead;
         float _battleScale = 1f;
@@ -56,10 +55,6 @@ namespace ElementCorridor
             bg.color = new Color(0.08f, 0.11f, 0.18f, 0f);
             bg.raycastTarget = true;
 
-            _intent = TopText("intent", -10, 164, 18, 12, TextAnchor.MiddleCenter);
-            _intent.color = new Color(1f, 0.48f, 0.48f);
-            _intent.fontStyle = FontStyle.Bold;
-
             // Compact health bar sits just above the creature's head.
             var hbar = new GameObject("hpbar", typeof(Image));
             hbar.transform.SetParent(transform, false);
@@ -90,7 +85,7 @@ namespace ElementCorridor
             var fgo = new GameObject("fill", typeof(Image));
             fgo.transform.SetParent(hbar.transform, false);
             _hpFill = fgo.GetComponent<Image>();
-            _hpFill.color = new Color(0.36f, 0.83f, 0.6f);
+            _hpFill.color = new Color(0.92f, 0.24f, 0.24f);
             _hpFill.raycastTarget = false;
             var frt = (RectTransform)fgo.transform;
             frt.anchorMin = Vector2.zero; frt.anchorMax = Vector2.one;
@@ -100,6 +95,9 @@ namespace ElementCorridor
             _hpText = TopText("hptext", -20, 90, 12, 9, TextAnchor.MiddleCenter);
             _hpText.color = Color.white;
 
+            // Only the name is a hover target; the fixed tooltip is owned by UIManager.
+            _name.raycastTarget = true;
+            _name.gameObject.AddComponent<EnemyNameHover>().Init(this);
             ApplyScale(Ui.EnemyScale);
         }
 
@@ -161,38 +159,12 @@ namespace ElementCorridor
             _hpFill.transform.localScale = new Vector3(Mathf.Clamp01(ratio), 1f, 1f);
             _hpText.text = state.hp + "/" + state.maxHp;
 
-            _intent.text = IntentText();
             _marks.text = MarksText();
         }
 
         public void SetSelected(bool s)
         {
             if (_model != null) _model.SetSelected(s);
-        }
-
-        string IntentText()
-        {
-            if (state.stunned > 0) return "冻结";
-            bool willSpecial = state.specialTimer + 1 >= state.specialInterval
-                               && state.specialIntent != IntentType.Attack;
-            if (willSpecial)
-            {
-                switch (state.specialIntent)
-                {
-                    case IntentType.MultiStrike:
-                        return "连击 x" + Mathf.Max(1, state.specialValue);
-                    case IntentType.Heal:
-                        return "治疗 " + state.specialValue;
-                    case IntentType.Charge:
-                        int cd = Mathf.RoundToInt(state.atk * (state.specialMultPct / 100f));
-                        return (state.isBoss ? "湮灭波 " : "重击 ") + cd;
-                    case IntentType.Fortify:
-                        return "护甲 +" + state.specialValue;
-                    case IntentType.Buff:
-                        return "强化 +" + state.specialValue;
-                }
-            }
-            return "攻击 " + state.atk;
         }
 
         string MarksText()
@@ -218,7 +190,7 @@ namespace ElementCorridor
             if (cg == null) cg = gameObject.AddComponent<CanvasGroup>();
             cg.alpha = 0.22f;
             cg.blocksRaycasts = false;
-            if (_intent != null) _intent.text = "";
+            _gm.HideEnemyTooltip(this);
             if (_model != null) _model.SetVisible(false);
             StartCoroutine(DeadRoutine(cg));
         }
@@ -238,6 +210,20 @@ namespace ElementCorridor
         public void OnPointerClick(PointerEventData e)
         {
             if (e.button == PointerEventData.InputButton.Left && state.IsAlive()) _gm.OnEnemyClick(this);
+        }
+
+        public void OnPointerEnter(PointerEventData e) { }
+
+        public void OnPointerExit(PointerEventData e) { }
+
+        public void OnNamePointerEnter()
+        {
+            if (state != null && state.IsAlive()) _gm.ShowEnemyTooltip(this);
+        }
+
+        public void OnNamePointerExit()
+        {
+            _gm.HideEnemyTooltip(this);
         }
     }
 }

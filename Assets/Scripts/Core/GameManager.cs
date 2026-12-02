@@ -40,6 +40,7 @@ namespace ElementCorridor
         // 拖拽临时状态
         RectTransform _dragOriginal;
         int _dragIndex;
+        EnemyView _dragTarget;
 
         void Awake()
         {
@@ -88,6 +89,15 @@ namespace ElementCorridor
             _ui.settingsEnemyPlus.onClick.AddListener(() => ChangeEnemyScale(0.05f));
             _ui.settingsPlayerMinus.onClick.AddListener(() => ChangePlayerScale(-0.05f));
             _ui.settingsPlayerPlus.onClick.AddListener(() => ChangePlayerScale(0.05f));
+            _ui.settingsLayoutDropdown.onValueChanged.AddListener(SelectUILayout);
+            _ui.settingsLayoutSaveButton.onClick.AddListener(SaveUILayout);
+            _ui.settingsLayoutResetButton.onClick.AddListener(ResetUILayout);
+            _ui.settingsLayoutPlayerLeft.onClick.AddListener(() => NudgeUILayout(0, new Vector2(-0.02f, 0f)));
+            _ui.settingsLayoutPlayerRight.onClick.AddListener(() => NudgeUILayout(0, new Vector2(0.02f, 0f)));
+            _ui.settingsLayoutEnemyLeft.onClick.AddListener(() => NudgeUILayout(1, new Vector2(-0.02f, 0f)));
+            _ui.settingsLayoutEnemyRight.onClick.AddListener(() => NudgeUILayout(1, new Vector2(0.02f, 0f)));
+            _ui.settingsLayoutHandLeft.onClick.AddListener(() => NudgeUILayout(2, new Vector2(-0.02f, 0f)));
+            _ui.settingsLayoutHandRight.onClick.AddListener(() => NudgeUILayout(2, new Vector2(0.02f, 0f)));
 
             _ui.endTurnButton.onClick.AddListener(OnEndTurn);
             _ui.bagButton.onClick.AddListener(OpenBag);
@@ -98,6 +108,7 @@ namespace ElementCorridor
             _ui.endMenuButton.onClick.AddListener(BackToMenu);
 
             _ui.pauseContinueButton.onClick.AddListener(ClosePause);
+            _ui.pauseSettingsButton.onClick.AddListener(OpenSettingsFromPause);
             _ui.pauseRestartButton.onClick.AddListener(Restart);
             _ui.pauseMenuButton.onClick.AddListener(BackToMenu);
             _ui.pauseQuitButton.onClick.AddListener(QuitGame);
@@ -301,11 +312,17 @@ namespace ElementCorridor
             {
                 var go = new GameObject("hand_" + c.cardName, typeof(RectTransform));
                 go.transform.SetParent(_ui.handContainer, false);
+                var cardRt = (RectTransform)go.transform;
+                cardRt.anchorMin = new Vector2(0.5f, 0.5f);
+                cardRt.anchorMax = new Vector2(0.5f, 0.5f);
+                cardRt.pivot = new Vector2(0.5f, 0.5f);
                 var cv = go.AddComponent<CardView>();
                 bool avail = _battle.CanPlay(c) && !_busy;
                 cv.Init(this, c, avail, _detailMode);
                 _handViews.Add(cv);
             }
+            var fan = _ui.handContainer.GetComponent<HandFanLayout>();
+            if (fan != null) fan.SetCards(_handViews, _pendingCard);
         }
 
         void BuildPlayer()
@@ -380,6 +397,7 @@ namespace ElementCorridor
             ClearSelection();
             _pendingCard = view;
             view.SetSelected(true);
+            RefreshHandFanFocus();
             _sfx.Click();
         }
 
@@ -413,6 +431,8 @@ namespace ElementCorridor
             _dragOriginal = view.transform.parent as RectTransform;
             _dragIndex = view.transform.GetSiblingIndex();
             view.transform.SetParent(_ui.fxLayer, true);
+            view.transform.localScale = Vector3.one * 1.12f;
+            _dragTarget = null;
             var cg = view.GetComponent<CanvasGroup>();
             if (cg != null) cg.blocksRaycasts = false;
         }
@@ -424,12 +444,48 @@ namespace ElementCorridor
             RectTransformUtility.ScreenPointToLocalPointInRectangle(
                 _ui.fxLayer, e.position, null, out pos);
             rt.anchoredPosition = pos;
+            EnemyView nearest = null;
+            float nearestDistance = float.MaxValue;
+            foreach (var enemy in _enemyViews)
+            {
+                if (enemy == null || !enemy.state.IsAlive()) continue;
+                float distance = Vector2.Distance(e.position, RectTransformUtility.WorldToScreenPoint(_ui.canvas.worldCamera, enemy.transform.position));
+                if (distance < nearestDistance) { nearestDistance = distance; nearest = enemy; }
+            }
+            if (nearestDistance <= Ui.Px(190f))
+            {
+                _dragTarget = nearest;
+                rt.anchoredPosition = Vector2.Lerp(rt.anchoredPosition, ScreenToFxPosition(nearest.transform.position), 0.22f);
+                nearest.SetSelected(true);
+            }
+            else if (_dragTarget != null)
+            {
+                _dragTarget.SetSelected(false);
+                _dragTarget = null;
+            }
+        }
+
+        Vector2 ScreenToFxPosition(Vector3 world)
+        {
+            Vector2 local;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(_ui.fxLayer,
+                RectTransformUtility.WorldToScreenPoint(_ui.canvas.worldCamera, world), null, out local);
+            return local;
         }
 
         public void OnCardDragEnd(CardView view, PointerEventData e)
         {
             var cg = view.GetComponent<CanvasGroup>();
             if (cg != null) cg.blocksRaycasts = true;
+            view.transform.localScale = Vector3.one * UILayoutSettings.Active.handScale;
+            if (_dragTarget != null && _dragTarget.state.IsAlive())
+            {
+                var target = _dragTarget;
+                _dragTarget = null;
+                target.SetSelected(false);
+                DoPlayCard(view, target);
+                return;
+            }
 
             var results = new List<RaycastResult>();
             EventSystem.current.RaycastAll(e, results);
@@ -444,6 +500,7 @@ namespace ElementCorridor
             }
             // 未命中 → 复位
             view.transform.SetParent(_ui.handContainer, false);
+            view.transform.localScale = Vector3.one * UILayoutSettings.Active.handScale;
             view.transform.SetSiblingIndex(Mathf.Min(_dragIndex, _ui.handContainer.childCount - 1));
         }
 
@@ -888,9 +945,22 @@ namespace ElementCorridor
             _ui.ShowOnly(_ui.settingsScreen);
         }
 
+        void OpenSettingsFromPause()
+        {
+            _sfx.Click();
+            _ui.HideOverlay(_ui.pauseScreen);
+            UpdateSettingsLabels();
+            _ui.ShowOnly(_ui.settingsScreen);
+        }
+
         void CloseSettings()
         {
             _sfx.Click();
+            if (_battle != null && !_runEnded)
+            {
+                _ui.ShowOnly(_ui.pauseScreen);
+                return;
+            }
             _ui.ShowOnly(_ui.menuScreen);
         }
 
@@ -946,6 +1016,61 @@ namespace ElementCorridor
             UpdateSettingsLabels();
         }
 
+        void SelectUILayout(int index)
+        {
+            UILayoutSettings.Select(index);
+            ApplyUILayout();
+            _sfx.Click();
+            UpdateSettingsLabels();
+        }
+
+        void SaveUILayout()
+        {
+            var current = UILayoutSettings.Active;
+            string name = _ui.settingsLayoutNameInput != null ? _ui.settingsLayoutNameInput.text : current.name;
+            UILayoutSettings.SaveCurrent(name, current.player, current.enemies, current.hand);
+            ApplyUILayout();
+            _sfx.Click();
+            UpdateSettingsLabels();
+        }
+
+        void ResetUILayout()
+        {
+            UILayoutSettings.Reset();
+            ApplyUILayout();
+            _sfx.Click();
+            UpdateSettingsLabels();
+        }
+
+        void NudgeUILayout(int slot, Vector2 delta)
+        {
+            UILayoutSettings.NudgeActive(slot, delta);
+            ApplyUILayout();
+            _sfx.Click();
+            UpdateSettingsLabels();
+        }
+
+        void ApplyUILayout()
+        {
+            var layout = UILayoutSettings.Active;
+            if (_ui != null && _ui.handContainer != null)
+            {
+                var hand = _ui.handContainer;
+                hand.anchorMin = new Vector2(0.05f, 0f);
+                hand.anchorMax = new Vector2(0.95f, 0.30f);
+                hand.pivot = new Vector2(layout.hand.x, 0f);
+                hand.anchoredPosition = new Vector2(0f, Ui.Px((layout.hand.y - 0.13f) * 720f));
+            }
+            if (_ui != null && _playerView != null && _ui.playerAnchor != null)
+            {
+                _ui.playerAnchor.anchorMin = new Vector2(Mathf.Clamp(layout.player.x - 0.16f, 0f, 0.55f), Mathf.Clamp(layout.player.y - 0.22f, 0f, 0.45f));
+                _ui.playerAnchor.anchorMax = new Vector2(Mathf.Clamp(layout.player.x + 0.16f, 0.3f, 0.9f), Mathf.Clamp(layout.player.y + 0.21f, 0.45f, 0.95f));
+                _ui.playerAnchor.offsetMin = _ui.playerAnchor.offsetMax = Vector2.zero;
+            }
+            BuildHand();
+            LayoutEnemiesOnGround();
+        }
+
         void UpdateSettingsLabels()
         {
             if (_ui == null) return;
@@ -968,6 +1093,216 @@ namespace ElementCorridor
             BindButtons();
             _ui.ShowOnly(_ui.settingsScreen);
             UpdateSettingsLabels();
+        }
+
+        public void ShowEnemyTooltip(EnemyView view)
+        {
+            if (view == null || _ui == null || _ui.enemyTooltip == null || _ui.battleScreen == null || !_ui.battleScreen.activeInHierarchy) return;
+            var panel = _ui.enemyTooltip.GetComponent<RectTransform>();
+            _ui.enemyTooltipTitle.text = view.state.name + "  ·  " + EnemyMeta.Tag(view.state);
+            _ui.enemyTooltipIntent.text = "下次行动  " + EnemyIntentText(view.state);
+            var state = view.state;
+            string passive = EnemyMeta.PassiveDesc(state);
+            var lines = new List<string>
+            {
+                "生命  " + state.hp + " / " + state.maxHp,
+                "攻击  " + state.atk + "    护甲  " + state.armor,
+                "阵营  " + EnemyMeta.FactionName(state.faction) + (state.phase2 ? "    二阶段" : "")
+            };
+            if (!string.IsNullOrEmpty(passive)) lines.Add("被动  " + EnemyMeta.PassiveName(state.passive) + "：" + passive);
+            if (state.stunned > 0) lines.Add("状态  冻结（跳过下次行动）");
+            _ui.enemyTooltipStats.text = string.Join("\n", lines);
+
+            var nameRect = view.transform.Find("name") as RectTransform;
+            var battleRect = _ui.battleScreen.transform as RectTransform;
+            if (nameRect == null || battleRect == null) return;
+            Vector3[] corners = new Vector3[4];
+            nameRect.GetWorldCorners(corners);
+            Vector3 nameCenter = (corners[0] + corners[2]) * 0.5f;
+            Vector2 local;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                battleRect, RectTransformUtility.WorldToScreenPoint(_ui.canvas.worldCamera, nameCenter),
+                _ui.canvas.worldCamera, out local);
+            Vector2 size = Ui.V(260, 174);
+            Rect rect = battleRect.rect;
+            float preferredX = local.x + (Ui.V(190, 260).x * 0.5f) + size.x * 0.5f + Ui.Px(12f);
+            float minX = rect.xMin + size.x * 0.5f + Ui.Px(8f);
+            float maxX = rect.xMax - size.x * 0.5f - Ui.Px(8f);
+            float x = preferredX <= maxX ? Mathf.Max(preferredX, minX) : local.x - Ui.V(190, 260).x * 0.5f - size.x * 0.5f - Ui.Px(12f);
+            x = Mathf.Clamp(x, minX, maxX);
+            float y = Mathf.Clamp(local.y, rect.yMin + size.y * 0.5f + Ui.Px(8f), rect.yMax - size.y * 0.5f - Ui.Px(8f));
+            panel.anchoredPosition = new Vector2(x, y);
+            _ui.enemyTooltip.SetActive(true);
+            _ui.enemyTooltip.transform.SetAsLastSibling();
+        }
+
+        public void HideEnemyTooltip(EnemyView view)
+        {
+            if (_ui != null && _ui.enemyTooltip != null && _ui.enemyTooltip.activeSelf)
+                _ui.enemyTooltip.SetActive(false);
+        }
+
+        static string EnemyIntentText(EnemyState state)
+        {
+            if (state.stunned > 0) return "冻结，本回合无法行动";
+            bool special = state.specialTimer >= state.specialInterval && state.specialIntent != IntentType.Attack;
+            if (!special) return "普通攻击  " + state.atk + " 伤害";
+            switch (state.specialIntent)
+            {
+                case IntentType.MultiStrike: return "连击 ×" + Mathf.Max(1, state.specialValue) + "，约 " + Mathf.RoundToInt(state.atk * 0.6f) + " 每击";
+                case IntentType.Heal: return "治疗 " + state.specialValue;
+                case IntentType.Charge: return (state.isBoss ? "湮灭波 " : "重击 ") + Mathf.RoundToInt(state.atk * (state.specialMultPct / 100f)) + " 伤害";
+                case IntentType.Fortify: return "获得 " + state.specialValue + " 护甲";
+                case IntentType.Buff: return "攻击提升 " + state.specialValue;
+                default: return "攻击 " + state.atk;
+            }
+        }
+
+        void HandleBattleKeyboard()
+        {
+            if (_ui.pauseScreen.activeSelf || _ui.settingsScreen.activeSelf) return;
+
+            int cardStep = 0;
+            if (Input.GetKeyDown(KeyCode.A) || Input.GetKeyDown(KeyCode.LeftArrow)) cardStep = -1;
+            else if (Input.GetKeyDown(KeyCode.D) || Input.GetKeyDown(KeyCode.RightArrow)) cardStep = 1;
+            if (cardStep != 0)
+            {
+                SelectHandCard(cardStep);
+                return;
+            }
+
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                ClearSelection();
+                return;
+            }
+
+            int keyNumber = ReadPressedNumberKey();
+            if (keyNumber > 0)
+            {
+                if (_pendingCard == null) SelectHandCardByIndex(keyNumber - 1);
+                else SelectEnemyByIndex(keyNumber - 1);
+                return;
+            }
+
+            if (_pendingCard != null &&
+                (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space)))
+            {
+                if (_selectedTarget != null) PlaySelectedCardOnTarget();
+                else SelectNextEnemy();
+            }
+            else if (_pendingCard == null && _selectedTarget != null &&
+                     (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space)))
+            {
+                if (_selectedTarget != null) _selectedTarget.SetSelected(false);
+                _selectedTarget = null;
+            }
+        }
+
+        int ReadPressedNumberKey()
+        {
+            for (int i = 1; i <= 9; i++)
+            {
+                KeyCode topRow = (KeyCode)((int)KeyCode.Alpha0 + i);
+                KeyCode keypad = (KeyCode)((int)KeyCode.Keypad0 + i);
+                if (Input.GetKeyDown(topRow) || Input.GetKeyDown(keypad)) return i;
+            }
+            if (Input.GetKeyDown(KeyCode.Alpha0) || Input.GetKeyDown(KeyCode.Keypad0)) return 10;
+            return 0;
+        }
+
+        void SelectHandCard(int direction)
+        {
+            if (_handViews.Count == 0) return;
+            int current = _pendingCard != null && _pendingCard.data.NeedsTarget() ? _handViews.IndexOf(_pendingCard) : -1;
+            int start = current < 0 ? (direction > 0 ? -1 : 0) : current;
+            for (int step = 1; step <= _handViews.Count; step++)
+            {
+                int index = (start + direction * step) % _handViews.Count;
+                if (index < 0) index += _handViews.Count;
+                var card = _handViews[index];
+                if (card.available && card.data.NeedsTarget())
+                {
+                    SelectCardForTarget(card);
+                    return;
+                }
+            }
+        }
+
+        void SelectHandCardByIndex(int index)
+        {
+            if (index < 0 || index >= _handViews.Count) return;
+            var card = _handViews[index];
+            if (!card.available) return;
+            if (!card.data.NeedsTarget())
+            {
+                ClearSelection();
+                DoPlayCard(card, null);
+                return;
+            }
+            SelectCardForTarget(card);
+        }
+
+        void SelectCardForTarget(CardView card)
+        {
+            if (_pendingCard == card)
+            {
+                _pendingCard.SetSelected(false);
+                _pendingCard = null;
+                _sfx.Click();
+                return;
+            }
+            ClearSelection();
+            _pendingCard = card;
+            card.SetSelected(true);
+            RefreshHandFanFocus();
+            _sfx.Click();
+        }
+
+        void RefreshHandFanFocus()
+        {
+            var fan = _ui != null && _ui.handContainer != null
+                ? _ui.handContainer.GetComponent<HandFanLayout>() : null;
+            if (fan != null) fan.SetCards(_handViews, _pendingCard);
+        }
+
+        void SelectEnemyByIndex(int index)
+        {
+            var alive = new List<EnemyView>();
+            foreach (var enemy in _enemyViews)
+                if (enemy != null && enemy.state != null && enemy.state.IsAlive()) alive.Add(enemy);
+            if (index < 0 || index >= alive.Count) return;
+            var target = alive[index];
+            if (_selectedTarget == target) PlaySelectedCardOnTarget();
+            else
+            {
+                if (_selectedTarget != null) _selectedTarget.SetSelected(false);
+                _selectedTarget = target;
+                target.SetSelected(true);
+                _sfx.Click();
+            }
+        }
+
+        void SelectNextEnemy()
+        {
+            var alive = new List<EnemyView>();
+            foreach (var enemy in _enemyViews)
+                if (enemy != null && enemy.state != null && enemy.state.IsAlive()) alive.Add(enemy);
+            if (alive.Count == 0) return;
+            int current = alive.IndexOf(_selectedTarget);
+            int next = (current + 1) % alive.Count;
+            if (_selectedTarget != null) _selectedTarget.SetSelected(false);
+            _selectedTarget = alive[next];
+            _selectedTarget.SetSelected(true);
+        }
+
+        void PlaySelectedCardOnTarget()
+        {
+            if (_pendingCard == null || _selectedTarget == null || !_selectedTarget.state.IsAlive()) return;
+            var card = _pendingCard;
+            var target = _selectedTarget;
+            ClearSelection();
+            DoPlayCard(card, target);
         }
 
         // ===== Esc 暂停 =====
@@ -1002,6 +1337,11 @@ namespace ElementCorridor
 
         void Update()
         {
+            if (_battle != null && _ui != null && _ui.battleScreen != null
+                && _ui.battleScreen.activeInHierarchy && !_busy)
+            {
+                HandleBattleKeyboard();
+            }
             if (Input.GetKeyDown(KeyCode.Escape))
             {
                 if (_ui.settingsScreen != null && _ui.settingsScreen.activeSelf) { CloseSettings(); return; }
@@ -1071,8 +1411,10 @@ namespace ElementCorridor
 
         void ClearSelection()
         {
+            bool handFocusChanged = _pendingCard != null;
             if (_pendingCard != null) { _pendingCard.SetSelected(false); _pendingCard = null; }
             if (_selectedTarget != null) { _selectedTarget.SetSelected(false); _selectedTarget = null; }
+            if (handFocusChanged) RefreshHandFanFocus();
         }
 
         // ===== 工具 =====

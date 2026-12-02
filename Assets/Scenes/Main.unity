@@ -165,6 +165,10 @@ MonoBehaviour:
   playerAnchor: {fileID: 0}
   handContainer: {fileID: 0}
   fxLayer: {fileID: 0}
+  enemyTooltip: {fileID: 0}
+  enemyTooltipTitle: {fileID: 0}
+  enemyTooltipIntent: {fileID: 0}
+  enemyTooltipStats: {fileID: 0}
   ashText: {fileID: 0}
   roomText: {fileID: 0}
   worldLabel: {fileID: 0}
@@ -192,6 +196,7 @@ MonoBehaviour:
   pauseRestartButton: {fileID: 0}
   pauseMenuButton: {fileID: 0}
   pauseQuitButton: {fileID: 0}
+  pauseSettingsButton: {fileID: 0}
   settingsBackButton: {fileID: 0}
   settingsFullscreenButton: {fileID: 0}
   settingsMuteButton: {fileID: 0}
@@ -210,6 +215,17 @@ MonoBehaviour:
   settingsFontText: {fileID: 0}
   settingsEnemyText: {fileID: 0}
   settingsPlayerText: {fileID: 0}
+  settingsLayoutDropdown: {fileID: 0}
+  settingsLayoutNameInput: {fileID: 0}
+  settingsLayoutSaveButton: {fileID: 0}
+  settingsLayoutResetButton: {fileID: 0}
+  settingsLayoutPlayerLeft: {fileID: 0}
+  settingsLayoutPlayerRight: {fileID: 0}
+  settingsLayoutEnemyLeft: {fileID: 0}
+  settingsLayoutEnemyRight: {fileID: 0}
+  settingsLayoutHandLeft: {fileID: 0}
+  settingsLayoutHandRight: {fileID: 0}
+  settingsLayoutHint: {fileID: 0}
 --- !u!114 &190870536
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -70,10 +70,6 @@ namespace ElementCorridor
 
         static readonly Vector2Int[] CommonWindowResolutions =
         {
-            new Vector2Int(3840, 2160),
-            new Vector2Int(3440, 1440),
-            new Vector2Int(3200, 1800),
-            new Vector2Int(2560, 1600),
             new Vector2Int(2560, 1440),
             new Vector2Int(2560, 1080),
             new Vector2Int(2304, 1296),
@@ -94,12 +90,6 @@ namespace ElementCorridor
             new Vector2Int(1152, 864),
             new Vector2Int(1024, 768),
             new Vector2Int(960, 600),
-            new Vector2Int(960, 540),
-            new Vector2Int(854, 480),
-            new Vector2Int(800, 600),
-            new Vector2Int(800, 450),
-            new Vector2Int(640, 480),
-            new Vector2Int(640, 360),
         };
 
         static readonly List<Vector2Int> _availableWindowResolutions = new List<Vector2Int>();
@@ -136,17 +126,9 @@ namespace ElementCorridor
         static void EnsureWindowResolutions()
         {
             if (_availableWindowResolutions.Count > 0) return;
-            DesktopSize(out int desktopWidth, out int desktopHeight);
-            int maxWidth = Mathf.Max(1, Mathf.FloorToInt(desktopWidth * 0.92f));
-            int maxHeight = Mathf.Max(1, Mathf.FloorToInt(desktopHeight * 0.92f));
-            foreach (var resolution in CommonWindowResolutions)
-            {
-                if (resolution.x <= maxWidth && resolution.y <= maxHeight)
-                    _availableWindowResolutions.Add(resolution);
-            }
-            // 极小的远程桌面等环境也必须有一个不会超出工作区的选项。
-            if (_availableWindowResolutions.Count == 0)
-                _availableWindowResolutions.Add(new Vector2Int(maxWidth, maxHeight));
+            // 始终展示 2K 到 960×600 的全部档位，不按当前桌面大小隐藏选项。
+            // 实际窗口由 Unity/操作系统处理，保存的宽高不依赖列表索引。
+            _availableWindowResolutions.AddRange(CommonWindowResolutions);
             _availableWindowResolutions.Sort((a, b) =>
             {
                 int areaOrder = ((long)b.x * b.y).CompareTo((long)a.x * a.y);
