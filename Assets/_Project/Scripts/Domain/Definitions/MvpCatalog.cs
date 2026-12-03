@@ -1,7 +1,7 @@
 // ============================================================
 // MvpCatalog.cs -- Complete Pure-C# MVP Content Registry
 // 4 Archetype Staffs, 24 MVP Cards (+ upgrades), 2 Curses,
-// 5 Corridor Cores, 12 Enemies + 3 Bosses across 3 Acts.
+// 5 Corridor Cores, 15 Enemies + 6 Bosses across 6 Acts (Six-Faced Corridor).
 // ============================================================
 using System.Collections.Generic;
 
@@ -991,11 +991,177 @@ namespace ElementCorridor.Domain
                 SpecialKind = IntentKind.MultiStrike,
                 SpecialValue = 3
             });
+
+            // ===== ACT 2: 水之回廊 (Tide / Healing) =====
+            // 渊潮领主: 低血潮汐回复 + 祭司治疗友军，半血「怒潮」阶段浸染湿润。
+            AddEnemy(new EnemyDefinition
+            {
+                Id = "boss_tide_sovereign",
+                DisplayName = "渊潮领主",
+                Role = EnemyRole.Boss,
+                Archetype = EnemyArchetype.Boss,
+                PreferredZone = 1,
+                MaxHp = 142,
+                BaseAttack = 12,
+                StartArmor = 5,
+                Passive = EnemyPassiveKind.Tide,
+                PassiveValue = 8,
+                Phase2HpPct = 50,
+                Phase2AtkBonus = 2,
+                Phase2ArmorBonus = 4,
+                Phase2ZoneTerrain = ZoneTerrain.Wet,
+                SpecialInterval = 2,
+                SpecialKind = IntentKind.HealAllies,
+                SpecialValue = 10
+            });
+            AddEnemy(new EnemyDefinition
+            {
+                Id = "enemy_water_chanter",
+                DisplayName = "潮诵祭司",
+                Role = EnemyRole.Elite,
+                Archetype = EnemyArchetype.RangedCaster,
+                PreferredZone = 2,
+                MaxHp = 60,
+                BaseAttack = 10,
+                StartArmor = 2,
+                Passive = EnemyPassiveKind.Tide,
+                PassiveValue = 8,
+                SpecialInterval = 2,
+                SpecialKind = IntentKind.HealAllies,
+                SpecialValue = 10
+            });
+
+            // ===== ACT 4: 风之回廊 (Gale / MultiStrike) =====
+            // 天穹领主: 概率闪避 + 多段连击考验护盾，半血「裂空」阶段。
+            AddEnemy(new EnemyDefinition
+            {
+                Id = "boss_sky_warden",
+                DisplayName = "天穹领主",
+                Role = EnemyRole.Boss,
+                Archetype = EnemyArchetype.Boss,
+                PreferredZone = 1,
+                MaxHp = 148,
+                BaseAttack = 14,
+                StartArmor = 4,
+                Passive = EnemyPassiveKind.Gale,
+                PassiveValue = 20,
+                Phase2HpPct = 50,
+                Phase2AtkBonus = 3,
+                Phase2ArmorBonus = 3,
+                Phase2ZoneTerrain = ZoneTerrain.Frost,
+                SpecialInterval = 3,
+                SpecialKind = IntentKind.MultiStrike,
+                SpecialValue = 4
+            });
+            AddEnemy(new EnemyDefinition
+            {
+                Id = "enemy_wind_ranger",
+                DisplayName = "裂空羽卫",
+                Role = EnemyRole.Elite,
+                Archetype = EnemyArchetype.Skirmisher,
+                PreferredZone = 1,
+                MaxHp = 62,
+                BaseAttack = 12,
+                StartArmor = 2,
+                Passive = EnemyPassiveKind.Gale,
+                PassiveValue = 25,
+                SpecialInterval = 3,
+                SpecialKind = IntentKind.MultiStrike,
+                SpecialValue = 3
+            });
+            AddEnemy(new EnemyDefinition
+            {
+                Id = "enemy_wind_sprite",
+                DisplayName = "风旋精灵",
+                Role = EnemyRole.Minion,
+                Archetype = EnemyArchetype.Skirmisher,
+                PreferredZone = 1,
+                MaxHp = 34,
+                BaseAttack = 10,
+                StartArmor = 0,
+                Passive = EnemyPassiveKind.Gale,
+                PassiveValue = 20,
+                SpecialInterval = 99
+            });
+
+            // ===== ACT 5: 岩之回廊 (Bulwark / HeavyCharge) =====
+            // 地脉领主: 行动后叠甲 + 蓄力重击，半血「地动」阶段。
+            AddEnemy(new EnemyDefinition
+            {
+                Id = "boss_terrain_lord",
+                DisplayName = "地脉领主",
+                Role = EnemyRole.Boss,
+                Archetype = EnemyArchetype.Boss,
+                PreferredZone = 0,
+                MaxHp = 168,
+                BaseAttack = 13,
+                StartArmor = 12,
+                Passive = EnemyPassiveKind.Bulwark,
+                PassiveValue = 6,
+                Phase2HpPct = 50,
+                Phase2AtkBonus = 3,
+                Phase2ArmorBonus = 6,
+                Phase2ZoneTerrain = ZoneTerrain.Frost,
+                SpecialInterval = 3,
+                SpecialKind = IntentKind.HeavyCharge,
+                SpecialValue = 185
+            });
+            AddEnemy(new EnemyDefinition
+            {
+                Id = "enemy_stone_sentinel",
+                DisplayName = "岩脉哨卫",
+                Role = EnemyRole.Elite,
+                Archetype = EnemyArchetype.MeleeBruiser,
+                PreferredZone = 0,
+                MaxHp = 88,
+                BaseAttack = 13,
+                StartArmor = 12,
+                Passive = EnemyPassiveKind.Bulwark,
+                PassiveValue = 5,
+                SpecialInterval = 3,
+                SpecialKind = IntentKind.HeavyCharge,
+                SpecialValue = 170
+            });
+            AddEnemy(new EnemyDefinition
+            {
+                Id = "enemy_stone_grunt",
+                DisplayName = "砾岩卫士",
+                Role = EnemyRole.Minion,
+                Archetype = EnemyArchetype.MeleeBruiser,
+                PreferredZone = 0,
+                MaxHp = 50,
+                BaseAttack = 10,
+                StartArmor = 8,
+                Passive = EnemyPassiveKind.Bulwark,
+                PassiveValue = 4,
+                SpecialInterval = 99
+            });
+
+            // ===== ACT 6: 暗之回廊 (Dread / Execution) =====
+            AddEnemy(new EnemyDefinition
+            {
+                Id = "enemy_dusk_knight",
+                DisplayName = "暮影骑士",
+                Role = EnemyRole.Elite,
+                Archetype = EnemyArchetype.MeleeBruiser,
+                PreferredZone = 0,
+                MaxHp = 78,
+                BaseAttack = 15,
+                StartArmor = 5,
+                Passive = EnemyPassiveKind.Dread,
+                PassiveValue = 25,
+                SpecialInterval = 3,
+                SpecialKind = IntentKind.HeavyCharge,
+                SpecialValue = 175
+            });
         }
 
         private void RegisterEncounters()
         {
-            // Act 0
+            // ===== 六面世界：每幕 1 普通 + 1 精英 + 1 守关领主 =====
+            // GenerateDoorsForCurrentStep 依赖每幕恰好 3 个遭遇：[0]普通 [1]精英 [2]Boss
+
+            // Act 0 · 火之回廊 —— 炽焰领主
             _encounters.Add(new EncounterDefinition
             {
                 Id = "enc_act1_n1", DisplayName = "余烬入口", ActIndex = 0,
@@ -1023,7 +1189,7 @@ namespace ElementCorridor.Domain
                 Spawns = new List<EnemySpawnSpec> { new EnemySpawnSpec { EnemyId = "boss_cinder_lord", ZoneOverride = 0 } }
             });
 
-            // Act 1
+            // Act 1 · 水之回廊 —— 渊潮领主
             _encounters.Add(new EncounterDefinition
             {
                 Id = "enc_act2_n1", DisplayName = "潮汐浅滩", ActIndex = 1,
@@ -1031,50 +1197,134 @@ namespace ElementCorridor.Domain
                 Spawns = new List<EnemySpawnSpec>
                 {
                     new EnemySpawnSpec { EnemyId = "enemy_tide_acolyte", ZoneOverride = 0 },
-                    new EnemySpawnSpec { EnemyId = "enemy_arc_wisp", ZoneOverride = 1 }
-                }
-            });
-            _encounters.Add(new EncounterDefinition
-            {
-                Id = "enc_act2_e1", DisplayName = "雷潮祭坛", ActIndex = 1, IsElite = true,
-                InitialZones = new[] { ZoneTerrain.Wet, ZoneTerrain.Charged, ZoneTerrain.Neutral },
-                Spawns = new List<EnemySpawnSpec>
-                {
-                    new EnemySpawnSpec { EnemyId = "enemy_storm_beast", ZoneOverride = 0 },
                     new EnemySpawnSpec { EnemyId = "enemy_abyss_priest", ZoneOverride = 2 }
                 }
             });
             _encounters.Add(new EncounterDefinition
             {
-                Id = "enc_act2_boss", DisplayName = "霆狱圣殿", ActIndex = 1, IsBoss = true,
+                Id = "enc_act2_e1", DisplayName = "潮诵祭坛", ActIndex = 1, IsElite = true,
+                InitialZones = new[] { ZoneTerrain.Wet, ZoneTerrain.Wet, ZoneTerrain.Neutral },
+                Spawns = new List<EnemySpawnSpec>
+                {
+                    new EnemySpawnSpec { EnemyId = "enemy_water_chanter", ZoneOverride = 1 },
+                    new EnemySpawnSpec { EnemyId = "enemy_tide_acolyte", ZoneOverride = 0 }
+                }
+            });
+            _encounters.Add(new EncounterDefinition
+            {
+                Id = "enc_act2_boss", DisplayName = "渊潮圣殿", ActIndex = 1, IsBoss = true,
+                InitialZones = new[] { ZoneTerrain.Wet, ZoneTerrain.Neutral, ZoneTerrain.Wet },
+                Spawns = new List<EnemySpawnSpec> { new EnemySpawnSpec { EnemyId = "boss_tide_sovereign", ZoneOverride = 1 } }
+            });
+
+            // Act 2 · 雷之回廊 —— 霆狱领主
+            _encounters.Add(new EncounterDefinition
+            {
+                Id = "enc_act3_n1", DisplayName = "紫电回廊", ActIndex = 2,
+                InitialZones = new[] { ZoneTerrain.Neutral, ZoneTerrain.Charged, ZoneTerrain.Neutral },
+                Spawns = new List<EnemySpawnSpec>
+                {
+                    new EnemySpawnSpec { EnemyId = "enemy_arc_wisp", ZoneOverride = 1 },
+                    new EnemySpawnSpec { EnemyId = "enemy_cinder_archer", ZoneOverride = 2 }
+                }
+            });
+            _encounters.Add(new EncounterDefinition
+            {
+                Id = "enc_act3_e1", DisplayName = "雷暴祭坛", ActIndex = 2, IsElite = true,
+                InitialZones = new[] { ZoneTerrain.Wet, ZoneTerrain.Charged, ZoneTerrain.Neutral },
+                Spawns = new List<EnemySpawnSpec>
+                {
+                    new EnemySpawnSpec { EnemyId = "enemy_storm_beast", ZoneOverride = 0 },
+                    new EnemySpawnSpec { EnemyId = "enemy_arc_wisp", ZoneOverride = 2 }
+                }
+            });
+            _encounters.Add(new EncounterDefinition
+            {
+                Id = "enc_act3_boss", DisplayName = "霆狱圣殿", ActIndex = 2, IsBoss = true,
                 InitialZones = new[] { ZoneTerrain.Neutral, ZoneTerrain.Charged, ZoneTerrain.Wet },
                 Spawns = new List<EnemySpawnSpec> { new EnemySpawnSpec { EnemyId = "boss_thunder_warden", ZoneOverride = 1 } }
             });
 
-            // Act 2
+            // Act 3 · 风之回廊 —— 天穹领主
             _encounters.Add(new EncounterDefinition
             {
-                Id = "enc_act3_n1", DisplayName = "裂空暗径", ActIndex = 2,
-                InitialZones = new[] { ZoneTerrain.Neutral, ZoneTerrain.Toxic, ZoneTerrain.Neutral },
+                Id = "enc_act4_n1", DisplayName = "裂空风径", ActIndex = 3,
+                InitialZones = new[] { ZoneTerrain.Neutral, ZoneTerrain.Frost, ZoneTerrain.Neutral },
                 Spawns = new List<EnemySpawnSpec>
                 {
-                    new EnemySpawnSpec { EnemyId = "enemy_gale_harpy", ZoneOverride = 1 },
-                    new EnemySpawnSpec { EnemyId = "enemy_shadow_cultist", ZoneOverride = 2 }
+                    new EnemySpawnSpec { EnemyId = "enemy_wind_sprite", ZoneOverride = 1 },
+                    new EnemySpawnSpec { EnemyId = "enemy_gale_harpy", ZoneOverride = 2 }
                 }
             });
             _encounters.Add(new EncounterDefinition
             {
-                Id = "enc_act3_e1", DisplayName = "巨像渊门", ActIndex = 2, IsElite = true,
-                InitialZones = new[] { ZoneTerrain.Frost, ZoneTerrain.Neutral, ZoneTerrain.Toxic },
+                Id = "enc_act4_e1", DisplayName = "天穹风哨", ActIndex = 3, IsElite = true,
+                InitialZones = new[] { ZoneTerrain.Frost, ZoneTerrain.Neutral, ZoneTerrain.Neutral },
+                Spawns = new List<EnemySpawnSpec>
+                {
+                    new EnemySpawnSpec { EnemyId = "enemy_wind_ranger", ZoneOverride = 1 },
+                    new EnemySpawnSpec { EnemyId = "enemy_gale_harpy", ZoneOverride = 2 }
+                }
+            });
+            _encounters.Add(new EncounterDefinition
+            {
+                Id = "enc_act4_boss", DisplayName = "天穹之巅", ActIndex = 3, IsBoss = true,
+                InitialZones = new[] { ZoneTerrain.Neutral, ZoneTerrain.Frost, ZoneTerrain.Neutral },
+                Spawns = new List<EnemySpawnSpec> { new EnemySpawnSpec { EnemyId = "boss_sky_warden", ZoneOverride = 1 } }
+            });
+
+            // Act 4 · 岩之回廊 —— 地脉领主
+            _encounters.Add(new EncounterDefinition
+            {
+                Id = "enc_act5_n1", DisplayName = "砾岩山道", ActIndex = 4,
+                InitialZones = new[] { ZoneTerrain.Neutral, ZoneTerrain.Neutral, ZoneTerrain.Neutral },
+                Spawns = new List<EnemySpawnSpec>
+                {
+                    new EnemySpawnSpec { EnemyId = "enemy_stone_grunt", ZoneOverride = 0 },
+                    new EnemySpawnSpec { EnemyId = "enemy_gale_harpy", ZoneOverride = 2 }
+                }
+            });
+            _encounters.Add(new EncounterDefinition
+            {
+                Id = "enc_act5_e1", DisplayName = "山岳巨像", ActIndex = 4, IsElite = true,
+                InitialZones = new[] { ZoneTerrain.Frost, ZoneTerrain.Neutral, ZoneTerrain.Neutral },
                 Spawns = new List<EnemySpawnSpec>
                 {
                     new EnemySpawnSpec { EnemyId = "enemy_rock_colossus", ZoneOverride = 0 },
+                    new EnemySpawnSpec { EnemyId = "enemy_stone_grunt", ZoneOverride = 1 }
+                }
+            });
+            _encounters.Add(new EncounterDefinition
+            {
+                Id = "enc_act5_boss", DisplayName = "地脉王座", ActIndex = 4, IsBoss = true,
+                InitialZones = new[] { ZoneTerrain.Frost, ZoneTerrain.Neutral, ZoneTerrain.Neutral },
+                Spawns = new List<EnemySpawnSpec> { new EnemySpawnSpec { EnemyId = "boss_terrain_lord", ZoneOverride = 0 } }
+            });
+
+            // Act 5 · 暗之回廊 —— 终焉之主
+            _encounters.Add(new EncounterDefinition
+            {
+                Id = "enc_act6_n1", DisplayName = "噬影暗径", ActIndex = 5,
+                InitialZones = new[] { ZoneTerrain.Neutral, ZoneTerrain.Toxic, ZoneTerrain.Neutral },
+                Spawns = new List<EnemySpawnSpec>
+                {
+                    new EnemySpawnSpec { EnemyId = "enemy_shadow_cultist", ZoneOverride = 2 },
+                    new EnemySpawnSpec { EnemyId = "enemy_arc_wisp", ZoneOverride = 1 }
+                }
+            });
+            _encounters.Add(new EncounterDefinition
+            {
+                Id = "enc_act6_e1", DisplayName = "暮影渊门", ActIndex = 5, IsElite = true,
+                InitialZones = new[] { ZoneTerrain.Frost, ZoneTerrain.Neutral, ZoneTerrain.Toxic },
+                Spawns = new List<EnemySpawnSpec>
+                {
+                    new EnemySpawnSpec { EnemyId = "enemy_dusk_knight", ZoneOverride = 0 },
                     new EnemySpawnSpec { EnemyId = "enemy_shadow_cultist", ZoneOverride = 2 }
                 }
             });
             _encounters.Add(new EncounterDefinition
             {
-                Id = "enc_act3_boss", DisplayName = "终焉回廊", ActIndex = 2, IsBoss = true,
+                Id = "enc_act6_boss", DisplayName = "终焉之门", ActIndex = 5, IsBoss = true,
                 InitialZones = new[] { ZoneTerrain.Neutral, ZoneTerrain.Toxic, ZoneTerrain.Charged },
                 Spawns = new List<EnemySpawnSpec> { new EnemySpawnSpec { EnemyId = "boss_final_sovereign", ZoneOverride = 1 } }
             });

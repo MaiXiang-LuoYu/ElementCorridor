@@ -45,13 +45,17 @@
     Dread: { name: '恐惧', desc: '玩家生命低于 50% 时伤害 +25%。' }
   };
 
-  const ACT_NAMES = ['第 1 幕 · 火之回廊', '第 2 幕 · 水雷回廊', '第 3 幕 · 暗影终廊'];
+  const ACT_NAMES = [
+    '第 1 幕 · 火之回廊', '第 2 幕 · 水之回廊', '第 3 幕 · 雷之回廊',
+    '第 4 幕 · 风之回廊', '第 5 幕 · 岩之回廊', '第 6 幕 · 暗之回廊'
+  ];
 
   let state = null;
   let selectedStaffId = 'staff_cinder_scepter';
   let selectedAscension = 0;
   let speedMult = 1.5;
   let busy = false;
+  let devMode = localStorage.getItem('ec_devmode') === '1';
 
   // Targeting & zero-rebuild preview state
   let activeCard = null;
@@ -154,8 +158,12 @@
   }
 
   function getEnemySprite(defId, archetype) {
+    // 六面世界守关领主立绘
     if (defId === 'boss_cinder_lord') return 'assets/boss_cinder.png';
+    if (defId === 'boss_tide_sovereign') return 'assets/boss_tide.png';
     if (defId === 'boss_thunder_warden') return 'assets/boss_thunder.png';
+    if (defId === 'boss_sky_warden') return 'assets/boss_sky.png';
+    if (defId === 'boss_terrain_lord') return 'assets/boss_terrain.png';
     if (defId === 'boss_final_sovereign') return 'assets/boss_void.png';
     if (archetype === 'MeleeBruiser') return 'assets/enemy_bruiser.png';
     if (archetype === 'RangedCaster') return 'assets/enemy_caster.png';
@@ -464,6 +472,7 @@
     document.getElementById('exhaust-count').textContent = b.deckCounts.exhaust;
     document.getElementById('turn-label').textContent = `回合 ${b.turn}`;
     document.getElementById('btn-undo').classList.toggle('hidden', !b.canUndo);
+    document.getElementById('btn-dev-skip').classList.toggle('hidden', !devMode);
 
     renderHandFan(b, spotlightCardId);
     renderBattleLog();
@@ -988,7 +997,7 @@
     }
 
     document.getElementById('end-stats').innerHTML = `
-      <div class="end-stat"><b>${r.victory ? '3/3' : `${r.actIndex + 1}/3`}</b><span>推进幕数</span></div>
+      <div class="end-stat"><b>${r.victory ? '6/6' : `${r.actIndex + 1}/6`}</b><span>推进幕数</span></div>
       <div class="end-stat"><b>${r.totalTurns}</b><span>累计回合</span></div>
       <div class="end-stat"><b>${r.chemistryTriggers}</b><span>地脉化学次数</span></div>
       <div class="end-stat"><b>${r.enemiesDefeated}</b><span>净化守卫</span></div>
@@ -1199,6 +1208,15 @@
       showToast(res.message); state = res; render();
     };
 
+    document.getElementById('btn-dev-skip').onclick = async () => {
+      if (busy) return;
+      if (!confirm('开发者模式：确定跳过当前关卡？\n（不计战斗奖励，Boss 关会直接进入下一幕）')) return;
+      Sound.click(); cancelTargeting(); busy = true;
+      const res = await api('/api/dev/skip_battle', {});
+      showToast(res.message || (res.ok ? '已跳过当前关卡' : '跳过失败'));
+      state = res; busy = false; render();
+    };
+
     document.getElementById('btn-deck-view').onclick = () => { Sound.click(); openDeckModal('view', '完整牌组', state.run.deck); };
     document.getElementById('btn-draw-pile').onclick = () => { Sound.click(); openDeckModal('view', '抽牌堆（乱序）', state.battle.drawPile); };
     document.getElementById('btn-discard-pile').onclick = () => { Sound.click(); openDeckModal('view', '弃牌堆', state.battle.discardPile); };
@@ -1241,6 +1259,15 @@
       e.target.textContent = m ? '已静音（点击恢复）' : '开启声音';
     };
     document.getElementById('btn-fullscreen').onclick = () => api('/api/app/fullscreen', {});
+    document.getElementById('btn-dev-mode').textContent = devMode ? '已开启' : '关闭';
+    document.getElementById('btn-dev-mode').onclick = () => {
+      Sound.click();
+      devMode = !devMode;
+      localStorage.setItem('ec_devmode', devMode ? '1' : '0');
+      document.getElementById('btn-dev-mode').textContent = devMode ? '已开启' : '关闭';
+      showToast(devMode ? '开发者模式已开启 · 战斗中可跳过关卡' : '开发者模式已关闭');
+      render();
+    };
     document.getElementById('btn-return-menu').onclick = async () => { Sound.click(); closeTopModal(); hideDialogue(); state = await api('/api/run/menu', {}); render(); };
     document.getElementById('btn-quit-app').onclick = () => api('/api/app/quit', {});
   }

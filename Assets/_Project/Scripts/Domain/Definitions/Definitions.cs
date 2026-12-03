@@ -135,7 +135,7 @@ namespace ElementCorridor.Domain
     {
         public string Id;
         public string DisplayName;
-        public int ActIndex; // 0..2
+        public int ActIndex; // 0..5 (Six-Faced Corridor)
         public bool IsElite;
         public bool IsBoss;
         public ZoneTerrain[] InitialZones = new ZoneTerrain[3];

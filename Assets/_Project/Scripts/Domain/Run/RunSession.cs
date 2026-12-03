@@ -1,6 +1,6 @@
 // ============================================================
 // RunSession.cs -- Complete Single-Player Roguelite Run Manager
-// Pure C# (zero Unity deps): Staff Select -> 3-Act Branching Doors
+// Pure C# (zero Unity deps): Staff Select -> 6-Act Branching Doors (Six-Faced Corridor)
 // -> Battle / Reward / Relay Shop / Forge Campfire / 8 Events /
 // Boss -> Victory/Defeat + Ash Unlocks + Ascension 0..10.
 // ============================================================
@@ -11,6 +11,12 @@ namespace ElementCorridor.Domain
 {
     public sealed class RunSession
     {
+        // 六面世界幕名（火/水/雷/风/岩/暗），与前端 ACT_NAMES 保持一致
+        private static readonly string[] ACT_NAMES =
+        {
+            "火之回廊", "水之回廊", "雷之回廊", "风之回廊", "岩之回廊", "暗之回廊"
+        };
+
         private readonly MvpCatalog _catalog;
         private readonly BattleEngine _battleEngine;
         private readonly PreviewSimulator _previewSim;
@@ -159,7 +165,7 @@ namespace ElementCorridor.Domain
                 Coins = 65,
                 PlayerHp = staff.StartingMaxHp,
                 PlayerMaxHp = staff.StartingMaxHp,
-                LastNotice = "踏入第 1 幕 · 火之回廊"
+                LastNotice = "踏入第 1 幕 · " + ACT_NAMES[0]
             };
 
             _nextMasterCardId = 1;
@@ -442,6 +448,40 @@ namespace ElementCorridor.Domain
             return ok;
         }
 
+        // Developer-only: skip the current battle and advance to the next node/act.
+        // Bypasses combat, rewards and core rolls; final act boss still grants victory.
+        public bool DevSkipBattle(out string error)
+        {
+            error = null;
+            if (_run.Screen != RunScreen.Battle)
+            {
+                error = "当前不在战斗界面";
+                return false;
+            }
+
+            if (_run.IsPrologue)
+            {
+                _run.TotalTurns += _battleEngine.State.Turn;
+                CompletePrologue(true);
+                return true;
+            }
+
+            _run.PlayerHp = _battleEngine.State.Player.Hp;
+            _run.PlayerMaxHp = _battleEngine.State.Player.MaxHp;
+            _run.TotalTurns += _battleEngine.State.Turn;
+
+            bool isBoss = _run.StepIndex >= 4;
+            if (isBoss && _run.ActIndex >= ACT_NAMES.Length - 1)
+            {
+                // Final boss skipped -> still count as a full clear
+                FinishRun(true);
+                return true;
+            }
+
+            AdvanceAfterNode();
+            return true;
+        }
+
         private void OnBattleVictory()
         {
             _run.PlayerHp = _battleEngine.State.Player.Hp;
@@ -451,9 +491,9 @@ namespace ElementCorridor.Domain
             bool isBoss = _run.StepIndex >= 4;
             bool isElite = _run.StepIndex == 2;
 
-            if (isBoss && _run.ActIndex >= 2)
+            if (isBoss && _run.ActIndex >= 5)
             {
-                // Full 3-Act Victory!
+                // Full 6-Act Victory (Six-Faced Corridor)!
                 FinishRun(true);
                 return;
             }
@@ -518,6 +558,11 @@ namespace ElementCorridor.Domain
                 _meta.UnlockedMemories.Add("mem_cinder_oath");
             if (_run.ActIndex >= 2 && !_meta.UnlockedMemories.Contains("mem_thunder_truth"))
                 _meta.UnlockedMemories.Add("mem_thunder_truth");
+            // 六幕叙事：后续世界依次揭示真相
+            if (_run.ActIndex >= 3 && !_meta.UnlockedMemories.Contains("mem_sky_veil"))
+                _meta.UnlockedMemories.Add("mem_sky_veil");
+            if (_run.ActIndex >= 4 && !_meta.UnlockedMemories.Contains("mem_terrain_root"))
+                _meta.UnlockedMemories.Add("mem_terrain_root");
             if (victory && !_meta.UnlockedMemories.Contains("mem_sovereign_revelation"))
                 _meta.UnlockedMemories.Add("mem_sovereign_revelation");
         }
@@ -925,7 +970,8 @@ namespace ElementCorridor.Domain
                 _run.ActIndex++;
                 _run.StepIndex = 0;
                 _run.PlayerHp = _run.PlayerMaxHp;
-                _run.LastNotice = _run.ActIndex == 1 ? "踏入第 2 幕 · 水雷回廊（生命已全额回复）" : "踏入第 3 幕 · 暗影终廊（生命已全额回复）";
+                _run.LastNotice = "踏入第 " + (_run.ActIndex + 1) + " 幕 · " +
+                    ACT_NAMES[Math.Min(_run.ActIndex, ACT_NAMES.Length - 1)] + "（生命已全额回复）";
             }
             else
             {
@@ -937,7 +983,7 @@ namespace ElementCorridor.Domain
 
         private EncounterDefinition FindEncounter(string id)
         {
-            for (int act = 0; act < 3; act++)
+            for (int act = 0; act < ACT_NAMES.Length; act++)
             {
                 var list = _catalog.GetEncountersForAct(act);
                 for (int i = 0; i < list.Count; i++)

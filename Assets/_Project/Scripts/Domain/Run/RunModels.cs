@@ -118,7 +118,7 @@ namespace ElementCorridor.Domain
         public uint Seed;
         public SeededRng Rng;
         public int AscensionLevel;
-        public int ActIndex;      // 0..2
+        public int ActIndex;      // 0..5 (Six-Faced Corridor)
         public int StepIndex;     // 0..4 per act (step 4 = Boss)
         public int Coins;
         public int PlayerHp;

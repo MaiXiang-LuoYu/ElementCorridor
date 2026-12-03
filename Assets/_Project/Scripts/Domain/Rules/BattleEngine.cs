@@ -97,8 +97,9 @@ namespace ElementCorridor.Domain
             }
 
             // Spawn enemies with act & ascension scaling
-            float hpMult = 1f + 0.25f * encounter.ActIndex + (ascensionLevel >= 3 ? 0.10f : 0f);
-            float atkMult = 1f + 0.12f * encounter.ActIndex + (ascensionLevel >= 3 ? 0.10f : 0f);
+            // 六幕制：每幕系数较原三幕减半，使终局强度与旧版三幕相当
+            float hpMult = 1f + 0.12f * encounter.ActIndex + (ascensionLevel >= 3 ? 0.10f : 0f);
+            float atkMult = 1f + 0.06f * encounter.ActIndex + (ascensionLevel >= 3 ? 0.10f : 0f);
             for (int i = 0; i < encounter.Spawns.Count; i++)
             {
                 EnemySpawnSpec sp = encounter.Spawns[i];

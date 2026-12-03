@@ -2,7 +2,7 @@
 // HeadlessVerification.cs -- Standalone Test & Monte Carlo Runner
 // Compiles directly with csc.exe (zero Unity Editor required!)
 // 1) Runs all 16 BattleEngine unit tests
-// 2) Runs 1,200 full 3-Act headless runs (300 per Archetype Staff)
+// 2) Runs 1,200 full 6-Act headless runs (300 per Archetype Staff)
 //    at Ascension 0 with realistic deck drafting & campfires!
 // ============================================================
 using System;
@@ -35,7 +35,7 @@ namespace ElementCorridor.Tools
                 return 1;
             }
 
-            // 2. Monte Carlo 3-Act Balance Simulation (300 runs x 4 Staffs = 1,200 full runs)
+            // 2. Monte Carlo 6-Act Balance Simulation (300 runs x 4 Staffs = 1,200 full runs)
             RunMonteCarloSimulation(300);
             return 0;
         }
@@ -47,7 +47,7 @@ namespace ElementCorridor.Tools
             var rewardPool = catalog.GetRewardPoolCards();
             var sw = Stopwatch.StartNew();
 
-            Console.WriteLine(string.Format("=== Monte Carlo Balance Simulation ({0} runs/staff x {1} staffs = {2} full 3-Act runs) ===",
+            Console.WriteLine(string.Format("=== Monte Carlo Balance Simulation ({0} runs/staff x {1} staffs = {2} full 6-Act runs) ===",
                 runsPerStaff, staffs.Count, runsPerStaff * staffs.Count));
             Console.WriteLine(string.Format("{0,-24} | {1,7} | {2,8} | {3,8} | {4,9} | {5,9}",
                 "Staff", "WinRate", "AvgAct", "AvgTurns", "Chem/Run", "Echo/Run"));
@@ -79,7 +79,7 @@ namespace ElementCorridor.Tools
                     int echoCount = 0;
                     bool alive = true;
 
-                    for (int act = 0; act < 3 && alive; act++)
+                    for (int act = 0; act < 6 && alive; act++)
                     {
                         var encounters = catalog.GetEncountersForAct(act);
                         for (int ei = 0; ei < encounters.Count && alive; ei++)
@@ -136,7 +136,7 @@ namespace ElementCorridor.Tools
                         }
                     }
 
-                    if (alive && actsCleared == 3) wins++;
+                    if (alive && actsCleared == 6) wins++;
                     sumActs += actsCleared;
                     sumTurns += totalTurns;
                     sumChem += chemCount;

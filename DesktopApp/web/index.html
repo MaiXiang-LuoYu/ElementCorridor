@@ -178,6 +178,7 @@
           <div id="hand-fan"></div>
 
           <div class="pile-cluster right-piles">
+            <button id="btn-dev-skip" class="btn-dev-skip hidden" title="直接跳过当前关卡，进入下一关（需开启开发者模式）">⏭ 跳过关卡</button>
             <button id="btn-undo" class="btn-undo hidden" title="撤回上一步 (Z)">↩ 撤回 (Z)</button>
             <button id="btn-end-turn" class="btn-end-turn" title="结束回合 (E / Space)">
               <span>结束回合</span>
@@ -350,6 +351,10 @@
         <div class="setting-row">
           <span>全屏切换</span>
           <button id="btn-fullscreen" class="btn-sm">切换全屏 (F11)</button>
+        </div>
+        <div class="setting-row dev-setting-row">
+          <span>开发者模式 <small class="dev-hint">战斗中可跳过关卡</small></span>
+          <button id="btn-dev-mode" class="btn-sm">关闭</button>
         </div>
         <div class="modal-footer">
           <button id="btn-return-menu" class="btn-ghost">返回主菜单</button>

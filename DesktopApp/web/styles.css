@@ -459,6 +459,13 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
   width: 138px; padding: 7px 10px; border-radius: 4px; font-size: 12px; font-weight: 800;
   background: rgba(34, 52, 86, 0.94); color: #c4e2ff; border: 1px solid rgba(110,180,255,0.5);
 }
+.btn-dev-skip {
+  width: 138px; padding: 7px 10px; border-radius: 4px; font-size: 12px; font-weight: 800;
+  background: rgba(86, 34, 70, 0.94); color: #ffc2e8; border: 1px solid rgba(255,110,190,0.55);
+}
+.btn-dev-skip:hover { background: rgba(120, 44, 96, 0.98); box-shadow: 0 0 14px rgba(255,110,190,0.35); }
+.dev-setting-row { border: 1px dashed rgba(255,110,190,0.35); }
+.dev-hint { color: var(--muted); font-size: 11px; margin-left: 4px; }
 .btn-end-turn {
   width: 138px; height: 64px; border-radius: 6px;
   background: linear-gradient(180deg, #f0c56c, #b5731d); color: #161006;

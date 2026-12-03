@@ -408,6 +408,14 @@ namespace ElementCorridor.DesktopHost
                     WriteJson(stream, 200, BuildActionResponse(ok, ok ? "已撤回上一步" : "当前不可撤回（已抽牌或无上一步）", null));
                     return;
                 }
+                if (path == "/api/dev/skip_battle")
+                {
+                    string err;
+                    bool ok = _session.DevSkipBattle(out err);
+                    if (_session.Run.Screen == RunScreen.RunEnd) SaveMeta(_session.Meta);
+                    WriteJson(stream, 200, BuildActionResponse(ok, ok ? "已跳过当前关卡" : err, null));
+                    return;
+                }
                 if (path == "/api/reward/coins") { WriteJson(stream, 200, BuildActionResponse(_session.ClaimRewardCoins(), "", null)); return; }
                 if (path == "/api/reward/core") { WriteJson(stream, 200, BuildActionResponse(_session.ClaimRewardCore(), "", null)); return; }
                 if (path == "/api/reward/pick") { WriteJson(stream, 200, BuildActionResponse(_session.PickRewardCard(GetInt(body, "choiceIndex", 0)), "", null)); return; }
