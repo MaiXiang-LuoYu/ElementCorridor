@@ -1,7 +1,7 @@
 // ============================================================
 // MvpCatalog.cs -- Complete Pure-C# MVP Content Registry
 // 4 Archetype Staffs, 24 MVP Cards (+ upgrades), 2 Curses,
-// 5 Corridor Cores, 15 Enemies + 6 Bosses across 6 Acts (Six-Faced Corridor).
+// 7 Corridor Cores, 15 Enemies + 6 Bosses across 6 Acts (Six-Faced Corridor).
 // ============================================================
 using System.Collections.Generic;
 
@@ -735,36 +735,50 @@ namespace ElementCorridor.Domain
             {
                 Id = "core_tuning_fork",
                 DisplayName = "导魔音叉",
-                Description = "触发「传导」时，额外向回响槽推入 1 颗雷元素。",
+                Description = "触发「传导」时，额外推入 1 颗雷元素，并使传导伤害 +3。",
                 CoinPrice = 120
             };
             _cores["core_reversal_hourglass"] = new CorridorCoreDefinition
             {
                 Id = "core_reversal_hourglass",
                 DisplayName = "逆流沙漏",
-                Description = "每场战斗前 2 回合，推拉方向反转且碰撞伤害翻倍。",
+                Description = "每场战斗前 3 回合，推拉方向反转且碰撞伤害翻倍。",
                 CoinPrice = 110
             };
             _cores["core_ash_furnace"] = new CorridorCoreDefinition
             {
                 Id = "core_ash_furnace",
                 DisplayName = "灰烬熔炉",
-                Description = "每消耗一张牌，永久最大生命 +3。",
+                Description = "每消耗一张牌，永久最大生命 +4，并回复 4 点生命。",
                 CoinPrice = 130
             };
             _cores["core_twin_crystal"] = new CorridorCoreDefinition
             {
                 Id = "core_twin_crystal",
                 DisplayName = "双生晶核",
-                Description = "每回合打出的第 1 张「地脉」牌费用 -1。",
+                Description = "每回合打出的第 1 张「地脉」牌费用 -1，并获得 3 点护幕。",
                 CoinPrice = 125
             };
             _cores["core_frost_fire"] = new CorridorCoreDefinition
             {
                 Id = "core_frost_fire",
                 DisplayName = "霜火同源",
-                Description = "触发「骤雾」时不清除灼烧，且额外造成 10 伤害。",
+                Description = "触发「骤雾」时不清除灼烧，且额外造成 16 伤害。",
                 CoinPrice = 135
+            };
+            _cores["core_resonant_prism"] = new CorridorCoreDefinition
+            {
+                Id = "core_resonant_prism",
+                DisplayName = "共鸣棱镜",
+                Description = "所有元素反应伤害 +4（引爆、传导、骤雾、瘴爆均生效）。",
+                CoinPrice = 150
+            };
+            _cores["core_starflow_gear"] = new CorridorCoreDefinition
+            {
+                Id = "core_starflow_gear",
+                DisplayName = "星轨枢纽",
+                Description = "AP 上限 +1；每回合开始时获得 3 点护幕。",
+                CoinPrice = 160
             };
         }
 

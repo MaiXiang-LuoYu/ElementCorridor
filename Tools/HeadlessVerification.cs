@@ -5,6 +5,7 @@
 // 2) Runs 1,200 full 6-Act headless runs (300 per Archetype Staff)
 //    at Layer 1 with realistic deck drafting & campfires!
 // 3) Verifies 6-layer loop: talent draft -> next layer -> layer-6 Corridor Core.
+// 4) Verifies 7-core pool, AP/reaction core effects, and layer-rest card melting.
 // ============================================================
 using System;
 using System.Collections.Generic;
@@ -41,6 +42,9 @@ namespace ElementCorridor.Tools
 
             // 2b. Real (non-dev-skip) boss victory must enter layer transition
             VerifyRealBossVictoryEntersLayerTransition();
+
+            // 2c. Seven-core pool, AP/reaction core effects, and layer-rest card melting
+            VerifyCorePoolAndCampBurn();
 
             // 3. Monte Carlo 6-Act Balance Simulation (300 runs x 4 Staffs = 1,200 full runs)
             RunMonteCarloSimulation(300);
@@ -190,6 +194,74 @@ namespace ElementCorridor.Tools
             Console.WriteLine("  [OK] Real boss victory -> LayerTransition with 3 talent choices\n");
         }
 
+        private static void VerifyCorePoolAndCampBurn()
+        {
+            Console.WriteLine("=== Core Pool & Layer-Rest Verification ===");
+            var catalog = new MvpCatalog();
+            string[] expectedCores = new[]
+            {
+                "core_tuning_fork", "core_reversal_hourglass", "core_ash_furnace",
+                "core_twin_crystal", "core_frost_fire", "core_resonant_prism", "core_starflow_gear"
+            };
+            for (int i = 0; i < expectedCores.Length; i++)
+                if (catalog.GetCore(expectedCores[i]) == null)
+                    throw new Exception("Missing core definition: " + expectedCores[i]);
+
+            StaffDefinition staff = catalog.GetStaff("staff_cinder_scepter");
+            var encounters = catalog.GetEncountersForAct(0);
+            if (encounters.Count == 0) throw new Exception("No act-1 encounter for core test");
+
+            var deck = new List<CardInstance>();
+            for (int i = 0; i < staff.StarterDeckCardIds.Count; i++)
+                deck.Add(new CardInstance { CardId = staff.StarterDeckCardIds[i] });
+
+            // AP cap + per-turn ward from Starflow Gear
+            var apEngine = new BattleEngine(catalog);
+            apEngine.StartBattle(encounters[0], staff, deck, 80, 80, new[] { "core_starflow_gear" }, 4242u);
+            if (apEngine.State.Player.MaxAp != staff.StartingAp + 1)
+                throw new Exception("Starflow Gear did not raise AP cap");
+            if (apEngine.State.Player.WardAmount < 3)
+                throw new Exception("Starflow Gear did not grant opening ward");
+
+            // Reaction damage bonus from Resonant Prism
+            var chemEngine = new BattleEngine(catalog);
+            chemEngine.StartBattle(encounters[0], staff, deck, 80, 80, new[] { "core_resonant_prism" }, 4243u);
+            var chemEvents = new List<IBattleEvent>();
+            bool evaded;
+            new ChemistryResolver().ApplyDamage(chemEngine.State, chemEngine.State.GetAliveEnemies()[0],
+                10, ElementType.Fire, false, true, "chemistry", chemEvents, out evaded);
+            int reactionRaw = -1;
+            for (int i = 0; i < chemEvents.Count; i++)
+            {
+                var dmgEvent = chemEvents[i] as DamageDealtEvent;
+                if (dmgEvent != null) { reactionRaw = dmgEvent.RawAmount; break; }
+            }
+            if (reactionRaw != 14) throw new Exception("Resonant Prism reaction bonus mismatch: " + reactionRaw);
+
+            // Layer-rest campfire can melt exactly one deck card and then return to layer transition
+            var runSession = new RunSession(catalog, new RunMetaState());
+            string err;
+            if (!runSession.StartNewRun("staff_cinder_scepter", 4244u, out err))
+                throw new Exception("StartNewRun failed for camp burn test: " + err);
+            runSession.Run.Screen = RunScreen.Campfire;
+            runSession.Run.IsLayerRest = true;
+            runSession.Run.CampfireUsed = false;
+            int deckBefore = runSession.Run.MasterDeck.Count;
+            int cardId = runSession.Run.MasterDeck[0].InstanceId;
+            string burnMsg;
+            if (!runSession.UseCampfireBurn(cardId, out burnMsg)) throw new Exception("Campfire burn failed: " + burnMsg);
+            if (runSession.Run.MasterDeck.Count != deckBefore - 1) throw new Exception("Campfire burn did not remove one card");
+            if (!runSession.Run.CampfireUsed) throw new Exception("Campfire burn did not consume the rest action");
+            string secondBurnMsg;
+            if (runSession.UseCampfireBurn(runSession.Run.MasterDeck[0].InstanceId, out secondBurnMsg))
+                throw new Exception("Campfire allowed a second burn in one rest");
+            if (!runSession.LeaveCampfire()) throw new Exception("LeaveCampfire failed after camp burn");
+            if (runSession.Run.Screen != RunScreen.LayerTransition)
+                throw new Exception("Camp burn did not return to LayerTransition");
+
+            Console.WriteLine("  [OK] 7 cores, AP/reaction effects, and layer-rest card melting\n");
+        }
+
         private static void RunMonteCarloSimulation(int runsPerStaff)
         {
             var catalog = new MvpCatalog();
@@ -260,7 +332,11 @@ namespace ElementCorridor.Tools
                                 if (encounters[ei].IsElite)
                                 {
                                     // Elite drops 1 Corridor Core + Campfire before boss heals 45% HP & upgrades 2 cards
-                                    string[] allCores = new[] { "core_tuning_fork", "core_twin_crystal", "core_frost_fire", "core_ash_furnace" };
+                                    string[] allCores = new[]
+                                    {
+                                        "core_tuning_fork", "core_reversal_hourglass", "core_ash_furnace",
+                                        "core_twin_crystal", "core_frost_fire", "core_resonant_prism", "core_starflow_gear"
+                                    };
                                     string drop = allCores[runRng.Range(0, allCores.Length)];
                                     if (!cores.Contains(drop)) cores.Add(drop);
                                     hp = Math.Min(maxHp, hp + (int)(maxHp * 0.45f));

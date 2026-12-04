@@ -835,8 +835,8 @@ namespace ElementCorridor.Domain
             _run.CardsRemovedCount++;
             if (_run.OwnedCoreIds.Contains("core_ash_furnace"))
             {
-                _run.PlayerMaxHp += 3;
-                _run.PlayerHp += 3;
+                _run.PlayerMaxHp += 4;
+                _run.PlayerHp += 4;
             }
             msg = "卡牌已化作余烬，牌组更精炼了！";
             return true;
@@ -889,6 +889,30 @@ namespace ElementCorridor.Domain
             ci.Upgraded = true;
             _run.CampfireUsed = true;
             msg = "锻造成功：「" + def.DisplayName + "+」已强化！";
+            return true;
+        }
+
+        public bool UseCampfireBurn(int cardInstanceId, out string msg)
+        {
+            msg = "";
+            if (_run.Screen != RunScreen.Campfire || _run.CampfireUsed) { msg = "无法熔毁卡牌"; return false; }
+            if (_run.MasterDeck.Count <= 5) { msg = "牌组至少保留 5 张"; return false; }
+
+            int idx = _run.MasterDeck.FindIndex(c => c.InstanceId == cardInstanceId);
+            if (idx < 0) { msg = "未找到该牌"; return false; }
+
+            CardInstance removed = _run.MasterDeck[idx];
+            CardDefinition def = _catalog.GetCard(removed.CardId);
+            string name = def != null ? def.DisplayName : removed.CardId;
+            _run.MasterDeck.RemoveAt(idx);
+            _run.CardsRemovedCount++;
+            _run.CampfireUsed = true;
+            if (_run.OwnedCoreIds.Contains("core_ash_furnace"))
+            {
+                _run.PlayerMaxHp += 4;
+                _run.PlayerHp += 4;
+            }
+            msg = "卡牌「" + name + "」已熔毁，牌组更精炼了！";
             return true;
         }
 
@@ -1133,7 +1157,7 @@ namespace ElementCorridor.Domain
 
         private string RollUnownedCore(List<ShopCoreOffer> excludeOffers = null)
         {
-            string[] all = new[] { "core_tuning_fork", "core_reversal_hourglass", "core_ash_furnace", "core_twin_crystal", "core_frost_fire" };
+            string[] all = new[] { "core_tuning_fork", "core_reversal_hourglass", "core_ash_furnace", "core_twin_crystal", "core_frost_fire", "core_resonant_prism", "core_starflow_gear" };
             var avail = new List<string>();
             for (int i = 0; i < all.Length; i++)
             {

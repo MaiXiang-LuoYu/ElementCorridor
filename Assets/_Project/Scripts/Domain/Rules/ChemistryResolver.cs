@@ -47,6 +47,10 @@ namespace ElementCorridor.Domain
                 }
             }
 
+            // Core: Resonant Prism adds flat damage to every elemental reaction hit
+            if (sourceTag == "chemistry" && state.Player.HasCore("core_resonant_prism"))
+                rawDamage += 4;
+
             float dmg = rawDamage;
 
             // Player temp damage mult applies to direct card hits
@@ -289,7 +293,7 @@ namespace ElementCorridor.Domain
             if (hasFrostFireCore)
             {
                 bool ev;
-                totalDmg = ApplyDamage(state, target, 10, ElementType.Ice, false, false, "chemistry", events, out ev);
+                totalDmg = ApplyDamage(state, target, 16, ElementType.Ice, false, false, "chemistry", events, out ev);
             }
 
             // Staff passive: Frost-Thunder Prism gains 4 ward on Mist clash
@@ -542,6 +546,7 @@ namespace ElementCorridor.Domain
             };
 
             int conductDmg = Math.Max(1, (int)Math.Round((fullDamage ? 10 : 6) * powerScale));
+            if (state.Player.HasCore("core_tuning_fork")) conductDmg += 3;
             for (int zi = 0; zi < conductiveZones.Count; zi++)
             {
                 var victims = state.GetAliveEnemiesInZone(conductiveZones[zi]);

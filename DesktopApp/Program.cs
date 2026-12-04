@@ -428,6 +428,7 @@ namespace ElementCorridor.DesktopHost
                 if (path == "/api/shop/leave") { WriteJson(stream, 200, BuildActionResponse(_session.LeaveShop(), "", null)); return; }
                 if (path == "/api/campfire/rest") { string msg; bool ok = _session.UseCampfireRest(out msg); WriteJson(stream, 200, BuildActionResponse(ok, msg, null)); return; }
                 if (path == "/api/campfire/upgrade") { string msg; bool ok = _session.UseCampfireUpgrade(GetInt(body, "cardInstanceId", -1), out msg); WriteJson(stream, 200, BuildActionResponse(ok, msg, null)); return; }
+                if (path == "/api/campfire/burn_card") { string msg; bool ok = _session.UseCampfireBurn(GetInt(body, "cardInstanceId", -1), out msg); WriteJson(stream, 200, BuildActionResponse(ok, msg, null)); return; }
                 if (path == "/api/campfire/infuse") { string msg; bool ok = _session.UseCampfireInfuse((ZoneTerrain)GetInt(body, "terrain", 1), out msg); WriteJson(stream, 200, BuildActionResponse(ok, msg, null)); return; }
                 if (path == "/api/campfire/leave") { WriteJson(stream, 200, BuildActionResponse(_session.LeaveCampfire(), "", null)); return; }
                 if (path == "/api/layer/talent")
@@ -491,7 +492,7 @@ namespace ElementCorridor.DesktopHost
             }
 
             var coresDict = new Dictionary<string, object>();
-            string[] coreIds = new[] { "core_tuning_fork", "core_reversal_hourglass", "core_ash_furnace", "core_twin_crystal", "core_frost_fire" };
+            string[] coreIds = new[] { "core_tuning_fork", "core_reversal_hourglass", "core_ash_furnace", "core_twin_crystal", "core_frost_fire", "core_resonant_prism", "core_starflow_gear" };
             for (int i = 0; i < coreIds.Length; i++)
             {
                 CorridorCoreDefinition cd = cat.GetCore(coreIds[i]);

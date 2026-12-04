@@ -660,10 +660,11 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 @keyframes slideFromRight { from { transform: translateX(140px); opacity: 0.75; } to { transform: translateX(0); opacity: 1; } }
 
 /* 六层轮回：层间天赋选择与终极奖励 */
-.layer-box { max-width: 920px; }
+#screen-layer .panel-center { width: 100%; }
+.layer-box { width: min(920px, 100%); max-width: none; margin: 0 auto; text-align: center; }
 .layer-badge { display:inline-block; padding:4px 14px; border-radius:20px; background:rgba(255,196,117,0.14); border:1px solid var(--gold); color:var(--gold-bright); font-size:12px; font-weight:800; letter-spacing:2px; margin-bottom:10px; }
-.talent-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin:22px 0 8px; }
-.talent-card { position:relative; min-height:150px; padding:20px 18px 46px; border-radius:8px; cursor:pointer; background:linear-gradient(160deg, rgba(30,42,66,0.96), rgba(16,22,38,0.98)); border:1px solid rgba(255,200,120,0.35); transition:transform .18s, border-color .18s, box-shadow .18s; }
+.talent-grid { width: 100%; display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin:22px 0 8px; }
+.talent-card { position:relative; min-height:150px; padding:20px 18px 46px; border-radius:8px; cursor:pointer; text-align:left; background:linear-gradient(160deg, rgba(30,42,66,0.96), rgba(16,22,38,0.98)); border:1px solid rgba(255,200,120,0.35); transition:transform .18s, border-color .18s, box-shadow .18s; }
 .talent-card:hover { transform:translateY(-4px); border-color:var(--gold-bright); box-shadow:0 10px 30px rgba(0,0,0,.6); }
 .talent-name { font-size:18px; font-weight:800; color:var(--gold-bright); margin-bottom:10px; }
 .talent-desc { font-size:13px; line-height:1.6; color:#cbd8ee; }
@@ -673,3 +674,9 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .end-defeat-hint { margin:12px auto; padding:12px 18px; max-width:660px; text-align:center; border:1px solid rgba(255,120,120,.45); border-radius:6px; color:#ffb4b4; background:rgba(180,40,50,.12); font-size:13px; line-height:1.7; }
 .end-defeat-hint b { color:#ff8080; }
 .end-defeat-hint small { color:#d8b6b6; font-size:11px; }
+
+@media (max-width: 760px) {
+  .layer-box { width: min(560px, 100%); }
+  .talent-grid { grid-template-columns: 1fr; }
+  .talent-card { min-height: 120px; }
+}

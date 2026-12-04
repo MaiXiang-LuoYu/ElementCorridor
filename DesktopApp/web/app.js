@@ -907,9 +907,18 @@
 
   function renderCampfire() {
     const used = state.run.campfireUsed;
+    const isLayerRest = !!state.run.isLayerRest;
+    document.getElementById('campfire-title').textContent = isLayerRest ? '层间熔炉休整' : '熔炉营地';
+    document.getElementById('campfire-msg').textContent = isLayerRest
+      ? '选择一项休整，然后返回层间结算继续深入下一层'
+      : '在迎战领主前选择一项休整方式';
+    document.getElementById('btn-campfire-leave').textContent = isLayerRest
+      ? '返回层间结算 · 进入下一层'
+      : '启程前往领主之门';
+
     const grid = document.getElementById('campfire-options');
     grid.innerHTML = '';
-    [
+    const options = [
       {
         sigil: '息', kind: '调息', title: '熔炉回血',
         sub: `回复 ${(state.run.talents || []).includes('talent_mending') ? '52.5%' : '35%'} 最大生命`,
@@ -919,13 +928,22 @@
         sigil: '锻', kind: '锻造', title: '升级卡牌 (+)',
         sub: '选择牌组中 1 张未升级卡牌进行强化锻造',
         onClick: () => openDeckModal('upgrade', '选择要锻造升级的卡牌', state.run.deck)
-      },
-      {
+      }
+    ];
+    if (isLayerRest) {
+      options.push({
+        sigil: '熔', kind: '熔毁', title: '丢弃卡牌（熔毁）',
+        sub: '选择牌组中 1 张卡牌永久移除（至少保留 5 张）',
+        onClick: () => openDeckModal('burn', '选择要熔毁的卡牌', state.run.deck)
+      });
+    } else {
+      options.push({
         sigil: '雷', kind: '拓印', title: '拓印雷域地脉',
         sub: '下场战斗前廊起手自动成为「雷域」',
         onClick: async () => { const res = await api('/api/campfire/infuse', { terrain: 5 }); if (res.ok) Sound.echo(); document.getElementById('campfire-msg').textContent = res.message; state = res; render(); }
-      }
-    ].forEach(o => {
+      });
+    }
+    options.forEach(o => {
       const card = document.createElement('div');
       card.className = 'door-card';
       card.style.opacity = used ? '0.45' : '1';
@@ -965,7 +983,7 @@
     document.getElementById('layer-title').textContent = `第 ${layer} 层回廊已贯通`;
     document.getElementById('layer-sub').textContent = pending.length
       ? '选择一项天赋，它将保留至所有后续层（牌组与道具同步继承）'
-      : '天赋已就绪，选择直接深入下一层或回营地休整';
+      : '可回营地升级 / 熔毁卡牌 / 回血，或直接深入下一层';
 
     const talentDefs = {};
     (state.catalog.talents || []).forEach(t => { talentDefs[t.Id] = t; });
@@ -1083,7 +1101,8 @@
       if (mode === 'burn') {
         el.classList.add('playable');
         el.onclick = async () => {
-          const res = await api('/api/shop/burn_card', { cardInstanceId: iid });
+          const burnApi = state.run.screen === 'Campfire' ? '/api/campfire/burn_card' : '/api/shop/burn_card';
+          const res = await api(burnApi, { cardInstanceId: iid });
           if (res.ok) Sound.burnCard();
           showToast(res.message); state = res; closeTopModal(); render();
         };

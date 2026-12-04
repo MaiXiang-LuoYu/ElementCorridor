@@ -78,6 +78,13 @@ namespace ElementCorridor.Domain
             if (ownedCoreIds != null)
                 _state.Player.OwnedCoreIds.AddRange(ownedCoreIds);
 
+            // Core: Starflow Gear raises AP cap for the whole battle
+            if (_state.Player.HasCore("core_starflow_gear"))
+            {
+                _state.Player.MaxAp += 1;
+                _state.Player.Ap += 1;
+            }
+
             // Initialize 3 corridor zones
             for (int z = 0; z < 3; z++)
             {
@@ -291,8 +298,17 @@ namespace ElementCorridor.Domain
 
             int apSpent = GetEffectiveCardCost(ci);
             _state.Player.Ap -= apSpent;
+            bool firstCorridorCard = def.Category == CardCategory.Corridor &&
+                                     _state.Player.CorridorCardsPlayedThisTurn == 0 &&
+                                     _state.Player.HasCore("core_twin_crystal");
             if (def.Category == CardCategory.Corridor)
                 _state.Player.CorridorCardsPlayedThisTurn++;
+            if (firstCorridorCard)
+            {
+                _state.Player.WardAmount += 3;
+                _state.Player.WardElement = def.Element;
+                events.Add(new WardGainedEvent { Amount = 3, Element = def.Element, NewTotalWard = _state.Player.WardAmount });
+            }
 
             // Remove card from hand immediately so self-draws don't collide with MaxHandSize
             _state.Deck.Hand.Remove(ci);
@@ -335,12 +351,12 @@ namespace ElementCorridor.Domain
             if (def.GetExhaust(ci.Upgraded))
             {
                 _state.Deck.ExhaustPile.Add(ci);
-                // Core: Ash Furnace grants +3 Max HP when exhausting a card
+                // Core: Ash Furnace grants +4 Max HP and heals 4 when exhausting a card
                 if (_state.Player.HasCore("core_ash_furnace") && _state.Phase != BattlePhase.Defeat)
                 {
-                    _state.Player.MaxHp += 3;
-                    _state.Player.Hp += 3;
-                    events.Add(new PlayerHealedEvent { Amount = 3, ActualHealed = 3, NewHp = _state.Player.Hp });
+                    _state.Player.MaxHp += 4;
+                    _state.Player.Hp += 4;
+                    events.Add(new PlayerHealedEvent { Amount = 4, ActualHealed = 4, NewHp = _state.Player.Hp });
                 }
             }
             else
@@ -491,8 +507,8 @@ namespace ElementCorridor.Domain
                     if (targetEnemy != null && targetEnemy.IsAlive && !primaryEvaded)
                     {
                         int delta = fx.Amount;
-                        // Core: Reversal Hourglass flips push/pull on turns 1-2
-                        bool reversed = _state.Player.HasCore("core_reversal_hourglass") && _state.Turn <= 2;
+                        // Core: Reversal Hourglass flips push/pull on turns 1-3
+                        bool reversed = _state.Player.HasCore("core_reversal_hourglass") && _state.Turn <= 3;
                         if (reversed) delta = -delta;
 
                         // Frost terrain adds +1 slide distance
@@ -1113,6 +1129,14 @@ namespace ElementCorridor.Domain
             // Elemental Ward decays by 50% at start of player turn (floor)
             _state.Player.WardAmount = _state.Player.WardAmount / 2;
             if (_state.Player.WardAmount == 0) _state.Player.WardElement = ElementType.None;
+
+            // Core: Starflow Gear grants steady ward each turn
+            if (_state.Player.HasCore("core_starflow_gear"))
+            {
+                _state.Player.WardAmount += 3;
+                _state.Player.WardElement = ElementType.Light;
+                events.Add(new WardGainedEvent { Amount = 3, Element = ElementType.Light, NewTotalWard = _state.Player.WardAmount });
+            }
 
             // Reset turn-scoped Pure Overdrive bonus; carry over at most 1 echo spark across turns
             _state.Echo.PureOverdriveElement = ElementType.None;
