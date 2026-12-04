@@ -45,13 +45,16 @@
     Dread: { name: '恐惧', desc: '玩家生命低于 50% 时伤害 +25%。' }
   };
 
-  const ACT_NAMES = ['第 1 幕 · 火之回廊', '第 2 幕 · 水雷回廊', '第 3 幕 · 暗影终廊'];
+  const ACT_NAMES = [
+    '第 1 幕 · 火之回廊', '第 2 幕 · 水之回廊', '第 3 幕 · 雷之回廊',
+    '第 4 幕 · 风之回廊', '第 5 幕 · 岩之回廊', '第 6 幕 · 暗之回廊'
+  ];
 
   let state = null;
   let selectedStaffId = 'staff_cinder_scepter';
-  let selectedAscension = 0;
   let speedMult = 1.5;
   let busy = false;
+  let devMode = localStorage.getItem('ec_devmode') === '1';
 
   // Targeting & zero-rebuild preview state
   let activeCard = null;
@@ -154,8 +157,12 @@
   }
 
   function getEnemySprite(defId, archetype) {
+    // 六面世界守关领主立绘
     if (defId === 'boss_cinder_lord') return 'assets/boss_cinder.png';
+    if (defId === 'boss_tide_sovereign') return 'assets/boss_tide.png';
     if (defId === 'boss_thunder_warden') return 'assets/boss_thunder.png';
+    if (defId === 'boss_sky_warden') return 'assets/boss_sky.png';
+    if (defId === 'boss_terrain_lord') return 'assets/boss_terrain.png';
     if (defId === 'boss_final_sovereign') return 'assets/boss_void.png';
     if (archetype === 'MeleeBruiser') return 'assets/enemy_bruiser.png';
     if (archetype === 'RangedCaster') return 'assets/enemy_caster.png';
@@ -172,7 +179,7 @@
     const map = {
       MainMenu: 'screen-menu', CorridorMap: 'screen-map', Battle: 'screen-battle',
       Reward: 'screen-reward', Shop: 'screen-shop', Campfire: 'screen-campfire',
-      Event: 'screen-event', RunEnd: 'screen-end'
+      Event: 'screen-event', RunEnd: 'screen-end', LayerTransition: 'screen-layer'
     };
     Object.values(map).forEach(id => document.getElementById(id).classList.add('hidden'));
     document.getElementById(map[scr] || 'screen-menu').classList.remove('hidden');
@@ -185,6 +192,7 @@
     else if (scr === 'Shop') renderShop();
     else if (scr === 'Campfire') renderCampfire();
     else if (scr === 'Event') renderEvent();
+    else if (scr === 'LayerTransition') renderLayerTransition();
     else if (scr === 'RunEnd') renderEnd();
   }
 
@@ -192,11 +200,9 @@
     const r = state.run;
     const hp = r.screen === 'Battle' && state.battle ? state.battle.player.hp : r.hp;
     const maxHp = r.screen === 'Battle' && state.battle ? state.battle.player.maxHp : r.maxHp;
-    document.getElementById('tb-act').textContent = r.isPrologue ? '序章 · 织廊者苏醒' : (ACT_NAMES[r.actIndex] || '');
+    document.getElementById('tb-act').textContent = r.isPrologue ? '序章 · 织廊者苏醒' : `第 ${r.layer || 1} 层 · ${ACT_NAMES[r.actIndex] || ''}`;
     document.getElementById('tb-step').textContent = r.isPrologue ? '实战教学' : (r.stepIndex >= 4 ? '守关领主战' : `步骤 ${r.stepIndex + 1}/5`);
-    const ascEl = document.getElementById('tb-asc');
-    ascEl.classList.toggle('hidden', r.ascension <= 0);
-    ascEl.textContent = '蚀刻 ' + r.ascension;
+    document.getElementById('tb-layer').textContent = `第 ${r.layer || 1}/6 层`;
     document.getElementById('tb-hp').textContent = `生命 ${hp}/${maxHp}`;
     document.getElementById('tb-coins').textContent = `晶币 ${r.coins}`;
     document.getElementById('tb-ash').textContent = `余烬 ${state.meta.Ash}`;
@@ -220,10 +226,9 @@
     document.getElementById('menu-ash').textContent = m.Ash;
     document.getElementById('menu-wins').textContent = m.TotalWins;
     document.getElementById('menu-runs').textContent = m.TotalRunsPlayed;
-    document.getElementById('menu-max-asc').textContent = m.MaxAscensionUnlocked;
+    document.getElementById('menu-best-layer').textContent = m.BestLayerReached || 0;
+    document.getElementById('menu-core-chip').style.display = m.CorridorCoreObtained ? '' : 'none';
     document.getElementById('menu-mem-count').textContent = (m.UnlockedMemories || []).length;
-    selectedAscension = Math.min(selectedAscension, m.MaxAscensionUnlocked);
-    document.getElementById('asc-val').textContent = selectedAscension;
 
     const grid = document.getElementById('staff-grid');
     grid.innerHTML = '';
@@ -464,6 +469,7 @@
     document.getElementById('exhaust-count').textContent = b.deckCounts.exhaust;
     document.getElementById('turn-label').textContent = `回合 ${b.turn}`;
     document.getElementById('btn-undo').classList.toggle('hidden', !b.canUndo);
+    document.getElementById('btn-dev-skip').classList.toggle('hidden', !devMode);
 
     renderHandFan(b, spotlightCardId);
     renderBattleLog();
@@ -901,25 +907,43 @@
 
   function renderCampfire() {
     const used = state.run.campfireUsed;
+    const isLayerRest = !!state.run.isLayerRest;
+    document.getElementById('campfire-title').textContent = isLayerRest ? '层间熔炉休整' : '熔炉营地';
+    document.getElementById('campfire-msg').textContent = isLayerRest
+      ? '选择一项休整，然后返回层间结算继续深入下一层'
+      : '在迎战领主前选择一项休整方式';
+    document.getElementById('btn-campfire-leave').textContent = isLayerRest
+      ? '返回层间结算 · 进入下一层'
+      : '启程前往领主之门';
+
     const grid = document.getElementById('campfire-options');
     grid.innerHTML = '';
-    [
+    const options = [
       {
         sigil: '息', kind: '调息', title: '熔炉回血',
-        sub: `回复 ${state.run.ascension >= 2 ? '25%' : '35%'} 最大生命`,
+        sub: `回复 ${(state.run.talents || []).includes('talent_mending') ? '52.5%' : '35%'} 最大生命`,
         onClick: async () => { const res = await api('/api/campfire/rest', {}); if (res.ok) Sound.heal(); document.getElementById('campfire-msg').textContent = res.message; state = res; render(); }
       },
       {
         sigil: '锻', kind: '锻造', title: '升级卡牌 (+)',
         sub: '选择牌组中 1 张未升级卡牌进行强化锻造',
         onClick: () => openDeckModal('upgrade', '选择要锻造升级的卡牌', state.run.deck)
-      },
-      {
+      }
+    ];
+    if (isLayerRest) {
+      options.push({
+        sigil: '熔', kind: '熔毁', title: '丢弃卡牌（熔毁）',
+        sub: '选择牌组中 1 张卡牌永久移除（至少保留 5 张）',
+        onClick: () => openDeckModal('burn', '选择要熔毁的卡牌', state.run.deck)
+      });
+    } else {
+      options.push({
         sigil: '雷', kind: '拓印', title: '拓印雷域地脉',
         sub: '下场战斗前廊起手自动成为「雷域」',
         onClick: async () => { const res = await api('/api/campfire/infuse', { terrain: 5 }); if (res.ok) Sound.echo(); document.getElementById('campfire-msg').textContent = res.message; state = res; render(); }
-      }
-    ].forEach(o => {
+      });
+    }
+    options.forEach(o => {
       const card = document.createElement('div');
       card.className = 'door-card';
       card.style.opacity = used ? '0.45' : '1';
@@ -952,10 +976,60 @@
     }
   }
 
+  function renderLayerTransition() {
+    const r = state.run;
+    const layer = r.layer || 1;
+    const pending = r.pendingTalents || [];
+    document.getElementById('layer-title').textContent = `第 ${layer} 层回廊已贯通`;
+    document.getElementById('layer-sub').textContent = pending.length
+      ? '选择一项天赋，它将保留至所有后续层（牌组与道具同步继承）'
+      : '可回营地升级 / 熔毁卡牌 / 回血，或直接深入下一层';
+
+    const talentDefs = {};
+    (state.catalog.talents || []).forEach(t => { talentDefs[t.Id] = t; });
+    const grid = document.getElementById('layer-talents');
+    grid.innerHTML = '';
+    if (pending.length === 0) {
+      const done = document.createElement('div');
+      done.className = 'talent-done';
+      done.textContent = '已选择天赋 · 可继续深入或休整';
+      grid.appendChild(done);
+    } else {
+      pending.forEach((id, idx) => {
+        const def = talentDefs[id] || { Name: id, Desc: '' };
+        const card = document.createElement('div');
+        card.className = 'talent-card';
+        card.innerHTML = `<div class="talent-name">${def.Name}</div><div class="talent-desc">${def.Desc}</div><div class="talent-pick">选择此天赋</div>`;
+        card.onclick = async () => {
+          if (busy) return;
+          Sound.echo();
+          const res = await api('/api/layer/talent', { choiceIndex: idx });
+          if (!res.ok) { showToast(res.message || res.error); return; }
+          state = res; render();
+        };
+        grid.appendChild(card);
+      });
+    }
+
+    const actions = document.getElementById('layer-actions');
+    actions.classList.toggle('hidden', pending.length > 0);
+    const restBtn = document.getElementById('btn-layer-rest');
+    restBtn.disabled = !!r.layerRestUsed;
+    restBtn.textContent = r.layerRestUsed ? '本层休整已用完' : '回营地休整（每层一次）';
+    document.getElementById('btn-layer-next').textContent = `深入第 ${layer + 1} 层回廊`;
+  }
+
   function renderEnd() {
     const r = state.run;
     document.getElementById('end-title').textContent = r.victory ? '终焉之门开启' : '余烬重燃';
-    document.getElementById('end-sub').textContent = `种子 ${r.seed} · 获得局外余烬 +${r.ashEarned}（总计 ${state.meta.Ash}）`;
+    document.getElementById('end-sub').textContent = `第 ${r.layer || 1}/6 层 · 种子 ${r.seed} · 获得局外余烬 +${r.ashEarned}（总计 ${state.meta.Ash}）`;
+    document.getElementById('end-core').classList.toggle('hidden', !(r.victory && state.meta.CorridorCoreObtained));
+    const defeatHint = document.getElementById('end-defeat-hint');
+    defeatHint.classList.toggle('hidden', !!r.victory);
+    if (!r.victory) {
+      defeatHint.innerHTML = `⚔ 本局在第 ${r.layer || 1} 层第 ${r.actIndex + 1} 幕战败 · <b>未通过关底领主</b><br/>` +
+        `<small>只有击败第 6 幕的守关领主（终焉之主）才会触发天赋选择与下一层入口；战败则本局结束，回到主菜单。</small>`;
+    }
 
     const storyBox = document.getElementById('end-story-box');
     const choicesBox = document.getElementById('end-choices');
@@ -988,7 +1062,8 @@
     }
 
     document.getElementById('end-stats').innerHTML = `
-      <div class="end-stat"><b>${r.victory ? '3/3' : `${r.actIndex + 1}/3`}</b><span>推进幕数</span></div>
+      <div class="end-stat"><b>${r.layer || 1}/6</b><span>抵达层数</span></div>
+      <div class="end-stat"><b>${r.victory ? '6/6' : `${r.actIndex + 1}/6`}</b><span>推进幕数</span></div>
       <div class="end-stat"><b>${r.totalTurns}</b><span>累计回合</span></div>
       <div class="end-stat"><b>${r.chemistryTriggers}</b><span>地脉化学次数</span></div>
       <div class="end-stat"><b>${r.enemiesDefeated}</b><span>净化守卫</span></div>
@@ -1026,7 +1101,8 @@
       if (mode === 'burn') {
         el.classList.add('playable');
         el.onclick = async () => {
-          const res = await api('/api/shop/burn_card', { cardInstanceId: iid });
+          const burnApi = state.run.screen === 'Campfire' ? '/api/campfire/burn_card' : '/api/shop/burn_card';
+          const res = await api(burnApi, { cardInstanceId: iid });
           if (res.ok) Sound.burnCard();
           showToast(res.message); state = res; closeTopModal(); render();
         };
@@ -1171,13 +1247,26 @@
     document.getElementById('btn-open-memories').onclick = () => { Sound.unlock(); Sound.click(); openMemoriesModal(); };
     document.getElementById('btn-close-memories').onclick = () => { Sound.click(); closeTopModal(); };
 
-    document.getElementById('asc-minus').onclick = () => { Sound.click(); selectedAscension = Math.max(0, selectedAscension - 1); renderMenu(); };
-    document.getElementById('asc-plus').onclick = () => { Sound.click(); selectedAscension = Math.min(state.meta.MaxAscensionUnlocked, selectedAscension + 1); renderMenu(); };
     document.getElementById('btn-start-run').onclick = async () => {
       Sound.unlock(); Sound.echo();
       const seedStr = document.getElementById('seed-input').value.trim();
       const seed = seedStr ? (parseInt(seedStr, 10) || 0) : 0;
-      const res = await api('/api/run/start', { staffId: selectedStaffId, ascension: selectedAscension, seed });
+      const res = await api('/api/run/start', { staffId: selectedStaffId, seed });
+      if (!res.ok) { showToast(res.message || res.error); return; }
+      state = res; render();
+    };
+
+    document.getElementById('btn-layer-rest').onclick = async () => {
+      if (busy) return;
+      Sound.click();
+      const res = await api('/api/layer/rest', {});
+      if (!res.ok) { showToast(res.message || res.error); return; }
+      state = res; render();
+    };
+    document.getElementById('btn-layer-next').onclick = async () => {
+      if (busy) return;
+      Sound.echo();
+      const res = await api('/api/layer/next', {});
       if (!res.ok) { showToast(res.message || res.error); return; }
       state = res; render();
     };
@@ -1197,6 +1286,15 @@
       Sound.click(); cancelTargeting();
       const res = await api('/api/battle/undo', {});
       showToast(res.message); state = res; render();
+    };
+
+    document.getElementById('btn-dev-skip').onclick = async () => {
+      if (busy) return;
+      if (!confirm('开发者模式：确定跳过当前关卡？\n（不计战斗奖励，Boss 关会直接进入下一幕）')) return;
+      Sound.click(); cancelTargeting(); busy = true;
+      const res = await api('/api/dev/skip_battle', {});
+      showToast(res.message || (res.ok ? '已跳过当前关卡' : '跳过失败'));
+      state = res; busy = false; render();
     };
 
     document.getElementById('btn-deck-view').onclick = () => { Sound.click(); openDeckModal('view', '完整牌组', state.run.deck); };
@@ -1241,6 +1339,15 @@
       e.target.textContent = m ? '已静音（点击恢复）' : '开启声音';
     };
     document.getElementById('btn-fullscreen').onclick = () => api('/api/app/fullscreen', {});
+    document.getElementById('btn-dev-mode').textContent = devMode ? '已开启' : '关闭';
+    document.getElementById('btn-dev-mode').onclick = () => {
+      Sound.click();
+      devMode = !devMode;
+      localStorage.setItem('ec_devmode', devMode ? '1' : '0');
+      document.getElementById('btn-dev-mode').textContent = devMode ? '已开启' : '关闭';
+      showToast(devMode ? '开发者模式已开启 · 战斗中可跳过关卡' : '开发者模式已关闭');
+      render();
+    };
     document.getElementById('btn-return-menu').onclick = async () => { Sound.click(); closeTopModal(); hideDialogue(); state = await api('/api/run/menu', {}); render(); };
     document.getElementById('btn-quit-app').onclick = () => api('/api/app/quit', {});
   }

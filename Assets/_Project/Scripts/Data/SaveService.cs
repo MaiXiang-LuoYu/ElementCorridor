@@ -16,7 +16,7 @@ namespace ElementCorridor.Data
     {
         public string staffId;
         public uint seed;
-        public int ascension;
+        public int layer;
         public bool victory;
         public int actsCleared;
         public int turnsTotal;
@@ -28,7 +28,8 @@ namespace ElementCorridor.Data
     {
         public int schemaVersion = 1;
         public int ash;
-        public int maxAscensionUnlocked;
+        public int bestLayerReached;
+        public bool corridorCoreObtained;
         public List<string> unlockedStaffIds = new List<string> { "staff_cinder_scepter", "staff_frost_prism" };
         public List<string> unlockedPackIds = new List<string>();
         public List<string> codexDiscoveredIds = new List<string>();
@@ -49,7 +50,8 @@ namespace ElementCorridor.Data
         public string staffId;
         public uint seed;
         public uint rngState;
-        public int ascensionLevel;
+        public int layerIndex = 1;
+        public List<string> talentIds = new List<string>();
         public int actIndex;
         public int stepIndex;
         public int coins;
