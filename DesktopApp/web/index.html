@@ -14,7 +14,7 @@
         <span class="brand-mini">元素回廊</span>
         <span id="tb-act" class="pill pill-gold">第 1 幕 · 火之回廊</span>
         <span id="tb-step" class="pill">进度 1/5</span>
-        <span id="tb-asc" class="pill pill-purple hidden">蚀刻 0</span>
+        <span id="tb-layer" class="pill pill-purple">第 1/6 层</span>
       </div>
       <div class="tb-center">
         <div id="tb-cores" class="cores-strip"></div>
@@ -53,7 +53,8 @@
           <div class="menu-meta-bar">
             <span class="stat-chip stat-ash">局外余烬 <b id="menu-ash">0</b></span>
             <span class="stat-chip">通关 <b id="menu-wins">0</b> / <b id="menu-runs">0</b> 局</span>
-            <span class="stat-chip pill-purple">最高蚀刻 <b id="menu-max-asc">0</b></span>
+            <span class="stat-chip pill-purple">最深回廊 <b id="menu-best-layer">0</b>/6</span>
+            <span id="menu-core-chip" class="stat-chip pill-gold" style="display:none">◆ 回廊核心已获得</span>
             <button id="btn-open-memories" class="btn-sm btn-gold-outline">回廊记忆册 (<span id="menu-mem-count">0</span>/7)</button>
           </div>
         </div>
@@ -62,14 +63,6 @@
 
         <div class="menu-controls">
           <button id="btn-replay-prologue" class="btn-ghost">序章教学战（30秒上手）</button>
-          <div class="control-group">
-            <label>蚀刻难度</label>
-            <div class="stepper">
-              <button id="asc-minus" class="btn-sm">−</button>
-              <span id="asc-val">0</span>
-              <button id="asc-plus" class="btn-sm">+</button>
-            </div>
-          </div>
           <div class="control-group">
             <label>自定义种子</label>
             <input id="seed-input" type="text" placeholder="留空随机" maxlength="10" />
@@ -281,12 +274,28 @@
       </div>
     </section>
 
+    <!-- SCREEN: LAYER TRANSITION (talent draft + rest / next layer) -->
+    <section id="screen-layer" class="screen hidden">
+      <div class="panel-center layer-box">
+        <div class="layer-badge">回廊贯通</div>
+        <h2 id="layer-title" class="screen-title">选择你的天赋</h2>
+        <p id="layer-sub" class="screen-sub">每层通关后三选一，天赋将保留至所有后续层</p>
+        <div id="layer-talents" class="talent-grid"></div>
+        <div id="layer-actions" class="action-row hidden">
+          <button id="btn-layer-rest" class="btn-ghost">回营地休整（每层一次）</button>
+          <button id="btn-layer-next" class="btn-primary btn-xl">深入下一层回廊</button>
+        </div>
+      </div>
+    </section>
+
     <!-- SCREEN 8: RUN END + EMOTIONAL STORY CLIMAX -->
     <section id="screen-end" class="screen hidden">
       <div class="panel-center end-box">
         <h1 id="end-title" class="game-title"></h1>
         <p id="end-sub" class="screen-sub"></p>
         <div id="end-story-box" class="end-story-box"></div>
+        <div id="end-defeat-hint" class="end-defeat-hint hidden"></div>
+        <div id="end-core" class="end-core hidden">◆ 回廊核心 · 六层回廊的终极证明（已永久收录）</div>
         <div id="end-choices" class="event-choices hidden"></div>
         <div id="end-stats" class="end-stats-grid"></div>
         <div class="action-row">

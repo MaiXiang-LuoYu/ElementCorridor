@@ -3,7 +3,8 @@
 // Compiles directly with csc.exe (zero Unity Editor required!)
 // 1) Runs all 16 BattleEngine unit tests
 // 2) Runs 1,200 full 6-Act headless runs (300 per Archetype Staff)
-//    at Ascension 0 with realistic deck drafting & campfires!
+//    at Layer 1 with realistic deck drafting & campfires!
+// 3) Verifies 6-layer loop: talent draft -> next layer -> layer-6 Corridor Core.
 // ============================================================
 using System;
 using System.Collections.Generic;
@@ -35,9 +36,158 @@ namespace ElementCorridor.Tools
                 return 1;
             }
 
-            // 2. Monte Carlo 6-Act Balance Simulation (300 runs x 4 Staffs = 1,200 full runs)
+            // 2. Six-layer loop verification (talents / rest / Corridor Core)
+            VerifySixLayerLoop();
+
+            // 2b. Real (non-dev-skip) boss victory must enter layer transition
+            VerifyRealBossVictoryEntersLayerTransition();
+
+            // 3. Monte Carlo 6-Act Balance Simulation (300 runs x 4 Staffs = 1,200 full runs)
             RunMonteCarloSimulation(300);
             return 0;
+        }
+
+        private static void AdvanceOneStep(RunSession session, string context)
+        {
+            string err;
+            RunScreen scr = session.Run.Screen;
+            bool ok = false;
+            switch (scr)
+            {
+                case RunScreen.CorridorMap: ok = session.EnterDoor(0, out err); break;
+                case RunScreen.Battle: ok = session.DevSkipBattle(out err); break;
+                case RunScreen.Reward: ok = session.LeaveReward(); break;
+                case RunScreen.Shop: ok = session.LeaveShop(); break;
+                case RunScreen.Campfire: ok = session.LeaveCampfire(); break;
+                case RunScreen.Event:
+                    if (session.Run.CurrentEvent != null)
+                    {
+                        for (int c = 0; c < 4 && !session.Run.CurrentEvent.Resolved; c++)
+                            session.ResolveEventChoice(c);
+                        ok = session.LeaveEvent();
+                    }
+                    break;
+            }
+            if (!ok) throw new Exception("Cannot advance from " + scr + " at " + context);
+        }
+
+        private static void VerifySixLayerLoop()
+        {
+            Console.WriteLine("=== Six-Layer Loop Verification ===");
+            var catalog = new MvpCatalog();
+            var meta = new RunMetaState();
+            var session = new RunSession(catalog, meta);
+            string err;
+            if (!session.StartNewRun("staff_cinder_scepter", 4242u, out err))
+                throw new Exception("StartNewRun failed: " + err);
+
+            int guardTotal = 0;
+            for (int layer = 1; layer <= 6; layer++)
+            {
+                if (session.Run.LayerIndex != layer)
+                    throw new Exception("Layer mismatch: expected " + layer + ", got " + session.Run.LayerIndex);
+
+                while (session.Run.Screen != RunScreen.LayerTransition && session.Run.Screen != RunScreen.RunEnd && guardTotal < 400)
+                {
+                    guardTotal++;
+                    AdvanceOneStep(session, "layer " + layer);
+                }
+
+                if (session.Run.Screen == RunScreen.RunEnd)
+                {
+                    if (layer != 6) throw new Exception("Run ended early at layer " + layer);
+                    break;
+                }
+                if (session.Run.Screen != RunScreen.LayerTransition)
+                    throw new Exception("Layer transition timeout at layer " + layer);
+                if (session.Run.PendingTalents.Count != 3)
+                    throw new Exception("Expected 3 talent choices at layer " + layer);
+
+                if (!session.PickLayerTalent(0, out err)) throw new Exception("PickLayerTalent failed: " + err);
+                if (session.Run.TalentIds.Count != layer) throw new Exception("Talent count mismatch at layer " + layer);
+
+                if (layer == 2)
+                {
+                    if (!session.BeginLayerRest(out err)) throw new Exception("BeginLayerRest failed: " + err);
+                    if (session.Run.Screen != RunScreen.Campfire) throw new Exception("Layer rest did not open campfire");
+                    string restMsg;
+                    session.UseCampfireRest(out restMsg);
+                    if (!session.LeaveCampfire()) throw new Exception("LeaveCampfire failed after layer rest");
+                    if (session.Run.Screen != RunScreen.LayerTransition)
+                        throw new Exception("Did not return to layer transition after rest");
+                }
+
+                if (!session.EnterNextLayer(out err)) throw new Exception("EnterNextLayer failed: " + err);
+            }
+
+            if (!session.Run.Victory) throw new Exception("Final victory flag not set");
+            if (!meta.CorridorCoreObtained) throw new Exception("Corridor Core relic not granted");
+            if (meta.BestLayerReached != 6) throw new Exception("BestLayerReached mismatch: " + meta.BestLayerReached);
+            if (session.Run.TalentIds.Count != 5) throw new Exception("Expected 5 talents, got " + session.Run.TalentIds.Count);
+            Console.WriteLine("  [OK] 6-layer loop, 5 talent drafts, layer rest, Corridor Core granted\n");
+        }
+
+        // Regression: a genuine in-battle kill of the act-6 boss must open the
+        // LayerTransition screen (talent draft), not the RunEnd settlement.
+        private static void VerifyRealBossVictoryEntersLayerTransition()
+        {
+            Console.WriteLine("=== Real Boss Victory -> Layer Transition Verification ===");
+            var catalog = new MvpCatalog();
+            var meta = new RunMetaState();
+            var session = new RunSession(catalog, meta);
+            string err;
+            if (!session.StartNewRun("staff_cinder_scepter", 7777u, out err))
+                throw new Exception("StartNewRun failed: " + err);
+
+            // Walk to the layer-1 / act-6 boss battle using dev skip for earlier nodes.
+            int guard = 0;
+            while (!(session.Run.Screen == RunScreen.Battle && session.Run.ActIndex >= 5 && session.Run.StepIndex >= 4))
+            {
+                if (guard++ > 400) throw new Exception("Cannot reach act-6 boss battle");
+                AdvanceOneStep(session, "reach real boss");
+            }
+
+            // Make the boss one-shot so a real card play ends the fight.
+            var alive = session.Battle.State.GetAliveEnemies();
+            if (alive.Count == 0) throw new Exception("Boss battle spawned no enemies");
+            for (int i = 0; i < alive.Count; i++) alive[i].Hp = 1;
+            session.Battle.State.Player.Hp = session.Battle.State.Player.MaxHp;
+
+            bool killed = false;
+            for (int turnTry = 0; turnTry < 10 && !killed; turnTry++)
+            {
+                var hand = session.Battle.State.Deck.Hand;
+                for (int i = 0; i < hand.Count; i++)
+                {
+                    var ci = hand[i];
+                    var def = catalog.GetCard(ci.CardId);
+                    if (def == null) continue;
+                    var fx = def.GetEffects(ci.Upgraded);
+                    bool hasDamage = false;
+                    for (int j = 0; j < fx.Count; j++)
+                        if (fx[j].Kind == EffectKind.Damage) { hasDamage = true; break; }
+                    if (!hasDamage) continue;
+                    var aliveNow = session.Battle.State.GetAliveEnemies();
+                    if (aliveNow.Count == 0) break;
+                    var res = session.ExecuteBattleCommand(new PlayCardCommand(ci.InstanceId, aliveNow[0].RuntimeId, aliveNow[0].ZoneIndex));
+                    if (res.Success) { killed = true; break; }
+                }
+                if (!killed)
+                {
+                    for (int i = 0; i < session.Battle.State.Enemies.Count; i++) session.Battle.State.Enemies[i].Hp = 1;
+                    session.Battle.State.Player.Hp = session.Battle.State.Player.MaxHp;
+                    var endRes = session.ExecuteBattleCommand(new EndTurnCommand());
+                    if (!endRes.Success) break;
+                }
+            }
+            if (!killed) throw new Exception("Could not land a killing blow on the boss");
+
+            if (session.Run.Screen != RunScreen.LayerTransition)
+                throw new Exception("Real boss victory did NOT enter LayerTransition, got " + session.Run.Screen
+                    + " (victory=" + session.Run.Victory + ", hp=" + session.Run.PlayerHp + ")");
+            if (session.Run.PendingTalents.Count != 3)
+                throw new Exception("Layer transition has " + session.Run.PendingTalents.Count + " talents, expected 3");
+            Console.WriteLine("  [OK] Real boss victory -> LayerTransition with 3 talent choices\n");
         }
 
         private static void RunMonteCarloSimulation(int runsPerStaff)
@@ -85,7 +235,7 @@ namespace ElementCorridor.Tools
                         for (int ei = 0; ei < encounters.Count && alive; ei++)
                         {
                             var engine = new BattleEngine(catalog);
-                            engine.StartBattle(encounters[ei], staff, deck, hp, maxHp, cores, seed + (uint)(act * 100 + ei), 0);
+                            engine.StartBattle(encounters[ei], staff, deck, hp, maxHp, cores, seed + (uint)(act * 100 + ei), 1, null);
 
                             int guard = 0;
                             while (engine.State.Phase == BattlePhase.PlayerTurn && guard < 60)

@@ -16,7 +16,8 @@ namespace ElementCorridor.Domain
         Shop = 4,
         Campfire = 5,
         Event = 6,
-        RunEnd = 7
+        RunEnd = 7,
+        LayerTransition = 8
     }
 
     public enum NodeKind
@@ -97,15 +98,17 @@ namespace ElementCorridor.Domain
 
     public sealed class RunMetaState
     {
-        public int SchemaVersion = 2;
+        public int SchemaVersion = 3;
         public int Ash = 0;
-        public int MaxAscensionUnlocked = 0;
         public bool PrologueCompleted = false;
         public List<string> UnlockedStaffIds = new List<string> { "staff_cinder_scepter", "staff_frost_prism" };
         public List<string> CodexSeenIds = new List<string>();
         public List<string> UnlockedMemories = new List<string>();
         public int TotalRunsPlayed;
         public int TotalWins;
+        // 六层轮回局外进度
+        public int BestLayerReached = 0;          // 历史最深通关层数 0..6
+        public bool CorridorCoreObtained = false; // 通关第六层的终极道具
     }
 
     public sealed class RunState
@@ -117,7 +120,7 @@ namespace ElementCorridor.Domain
         public string StaffId;
         public uint Seed;
         public SeededRng Rng;
-        public int AscensionLevel;
+        public int LayerIndex = 1; // 1..6 回廊深度，层数即难度等级
         public int ActIndex;      // 0..5 (Six-Faced Corridor)
         public int StepIndex;     // 0..4 per act (step 4 = Boss)
         public int Coins;
@@ -134,11 +137,51 @@ namespace ElementCorridor.Domain
 
         public List<CardInstance> MasterDeck = new List<CardInstance>();
         public List<string> OwnedCoreIds = new List<string>();
+        public List<string> TalentIds = new List<string>();       // 跨层保留的天赋
+        public List<string> PendingTalents = new List<string>();  // 层间三选一候选
+        public bool LayerRestUsed = false;                        // 本层休整机会
+        public bool IsLayerRest = false;                          // 当前营地是否为层间休整
         public List<CorridorDoorOption> CurrentDoors = new List<CorridorDoorOption>();
         public RewardState PendingReward;
         public ShopState CurrentShop;
         public ActiveEventState CurrentEvent;
         public bool CampfireUsed;
         public string LastNotice;
+    }
+
+    // ============================================================
+    // 层间天赋：每层通关后三选一，跨层永久生效
+    // ============================================================
+    public sealed class TalentDefinition
+    {
+        public string Id;
+        public string Name;
+        public string Desc;
+        public string Kind;
+        public int Value;
+    }
+
+    public static class TalentCatalog
+    {
+        private static readonly TalentDefinition[] ALL =
+        {
+            new TalentDefinition { Id = "talent_vitality", Name = "不屈血脉", Desc = "最大生命 +25，并立即回复 25 点", Kind = "MaxHp", Value = 25 },
+            new TalentDefinition { Id = "talent_fortune", Name = "回廊财运", Desc = "所有战斗晶币收益 +30%", Kind = "Coin", Value = 30 },
+            new TalentDefinition { Id = "talent_bulwark", Name = "先遣壁垒", Desc = "每场战斗开局获得 15 点护甲", Kind = "Armor", Value = 15 },
+            new TalentDefinition { Id = "talent_insight", Name = "织廊洞察", Desc = "每回合额外抽 1 张牌", Kind = "Draw", Value = 1 },
+            new TalentDefinition { Id = "talent_draftsman", Name = "构筑大师", Desc = "每进入新层时额外获得 1 张随机卡牌", Kind = "Card", Value = 1 },
+            new TalentDefinition { Id = "talent_relic", Name = "遗物猎手", Desc = "每进入新层时获得 1 枚随机回廊核心", Kind = "Core", Value = 1 },
+            new TalentDefinition { Id = "talent_mending", Name = "余烬疗愈", Desc = "营地与层间休整回复量 +50%", Kind = "Heal", Value = 50 },
+            new TalentDefinition { Id = "talent_attunement", Name = "地脉亲和", Desc = "每场战斗开局前廊随机附着一种地脉", Kind = "Terrain", Value = 1 }
+        };
+
+        public static IList<TalentDefinition> GetAll() { return ALL; }
+
+        public static TalentDefinition Get(string id)
+        {
+            for (int i = 0; i < ALL.Length; i++)
+                if (ALL[i].Id == id) return ALL[i];
+            return null;
+        }
     }
 }

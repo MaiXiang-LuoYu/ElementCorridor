@@ -52,7 +52,6 @@
 
   let state = null;
   let selectedStaffId = 'staff_cinder_scepter';
-  let selectedAscension = 0;
   let speedMult = 1.5;
   let busy = false;
   let devMode = localStorage.getItem('ec_devmode') === '1';
@@ -180,7 +179,7 @@
     const map = {
       MainMenu: 'screen-menu', CorridorMap: 'screen-map', Battle: 'screen-battle',
       Reward: 'screen-reward', Shop: 'screen-shop', Campfire: 'screen-campfire',
-      Event: 'screen-event', RunEnd: 'screen-end'
+      Event: 'screen-event', RunEnd: 'screen-end', LayerTransition: 'screen-layer'
     };
     Object.values(map).forEach(id => document.getElementById(id).classList.add('hidden'));
     document.getElementById(map[scr] || 'screen-menu').classList.remove('hidden');
@@ -193,6 +192,7 @@
     else if (scr === 'Shop') renderShop();
     else if (scr === 'Campfire') renderCampfire();
     else if (scr === 'Event') renderEvent();
+    else if (scr === 'LayerTransition') renderLayerTransition();
     else if (scr === 'RunEnd') renderEnd();
   }
 
@@ -200,11 +200,9 @@
     const r = state.run;
     const hp = r.screen === 'Battle' && state.battle ? state.battle.player.hp : r.hp;
     const maxHp = r.screen === 'Battle' && state.battle ? state.battle.player.maxHp : r.maxHp;
-    document.getElementById('tb-act').textContent = r.isPrologue ? '序章 · 织廊者苏醒' : (ACT_NAMES[r.actIndex] || '');
+    document.getElementById('tb-act').textContent = r.isPrologue ? '序章 · 织廊者苏醒' : `第 ${r.layer || 1} 层 · ${ACT_NAMES[r.actIndex] || ''}`;
     document.getElementById('tb-step').textContent = r.isPrologue ? '实战教学' : (r.stepIndex >= 4 ? '守关领主战' : `步骤 ${r.stepIndex + 1}/5`);
-    const ascEl = document.getElementById('tb-asc');
-    ascEl.classList.toggle('hidden', r.ascension <= 0);
-    ascEl.textContent = '蚀刻 ' + r.ascension;
+    document.getElementById('tb-layer').textContent = `第 ${r.layer || 1}/6 层`;
     document.getElementById('tb-hp').textContent = `生命 ${hp}/${maxHp}`;
     document.getElementById('tb-coins').textContent = `晶币 ${r.coins}`;
     document.getElementById('tb-ash').textContent = `余烬 ${state.meta.Ash}`;
@@ -228,10 +226,9 @@
     document.getElementById('menu-ash').textContent = m.Ash;
     document.getElementById('menu-wins').textContent = m.TotalWins;
     document.getElementById('menu-runs').textContent = m.TotalRunsPlayed;
-    document.getElementById('menu-max-asc').textContent = m.MaxAscensionUnlocked;
+    document.getElementById('menu-best-layer').textContent = m.BestLayerReached || 0;
+    document.getElementById('menu-core-chip').style.display = m.CorridorCoreObtained ? '' : 'none';
     document.getElementById('menu-mem-count').textContent = (m.UnlockedMemories || []).length;
-    selectedAscension = Math.min(selectedAscension, m.MaxAscensionUnlocked);
-    document.getElementById('asc-val').textContent = selectedAscension;
 
     const grid = document.getElementById('staff-grid');
     grid.innerHTML = '';
@@ -915,7 +912,7 @@
     [
       {
         sigil: '息', kind: '调息', title: '熔炉回血',
-        sub: `回复 ${state.run.ascension >= 2 ? '25%' : '35%'} 最大生命`,
+        sub: `回复 ${(state.run.talents || []).includes('talent_mending') ? '52.5%' : '35%'} 最大生命`,
         onClick: async () => { const res = await api('/api/campfire/rest', {}); if (res.ok) Sound.heal(); document.getElementById('campfire-msg').textContent = res.message; state = res; render(); }
       },
       {
@@ -961,10 +958,60 @@
     }
   }
 
+  function renderLayerTransition() {
+    const r = state.run;
+    const layer = r.layer || 1;
+    const pending = r.pendingTalents || [];
+    document.getElementById('layer-title').textContent = `第 ${layer} 层回廊已贯通`;
+    document.getElementById('layer-sub').textContent = pending.length
+      ? '选择一项天赋，它将保留至所有后续层（牌组与道具同步继承）'
+      : '天赋已就绪，选择直接深入下一层或回营地休整';
+
+    const talentDefs = {};
+    (state.catalog.talents || []).forEach(t => { talentDefs[t.Id] = t; });
+    const grid = document.getElementById('layer-talents');
+    grid.innerHTML = '';
+    if (pending.length === 0) {
+      const done = document.createElement('div');
+      done.className = 'talent-done';
+      done.textContent = '已选择天赋 · 可继续深入或休整';
+      grid.appendChild(done);
+    } else {
+      pending.forEach((id, idx) => {
+        const def = talentDefs[id] || { Name: id, Desc: '' };
+        const card = document.createElement('div');
+        card.className = 'talent-card';
+        card.innerHTML = `<div class="talent-name">${def.Name}</div><div class="talent-desc">${def.Desc}</div><div class="talent-pick">选择此天赋</div>`;
+        card.onclick = async () => {
+          if (busy) return;
+          Sound.echo();
+          const res = await api('/api/layer/talent', { choiceIndex: idx });
+          if (!res.ok) { showToast(res.message || res.error); return; }
+          state = res; render();
+        };
+        grid.appendChild(card);
+      });
+    }
+
+    const actions = document.getElementById('layer-actions');
+    actions.classList.toggle('hidden', pending.length > 0);
+    const restBtn = document.getElementById('btn-layer-rest');
+    restBtn.disabled = !!r.layerRestUsed;
+    restBtn.textContent = r.layerRestUsed ? '本层休整已用完' : '回营地休整（每层一次）';
+    document.getElementById('btn-layer-next').textContent = `深入第 ${layer + 1} 层回廊`;
+  }
+
   function renderEnd() {
     const r = state.run;
     document.getElementById('end-title').textContent = r.victory ? '终焉之门开启' : '余烬重燃';
-    document.getElementById('end-sub').textContent = `种子 ${r.seed} · 获得局外余烬 +${r.ashEarned}（总计 ${state.meta.Ash}）`;
+    document.getElementById('end-sub').textContent = `第 ${r.layer || 1}/6 层 · 种子 ${r.seed} · 获得局外余烬 +${r.ashEarned}（总计 ${state.meta.Ash}）`;
+    document.getElementById('end-core').classList.toggle('hidden', !(r.victory && state.meta.CorridorCoreObtained));
+    const defeatHint = document.getElementById('end-defeat-hint');
+    defeatHint.classList.toggle('hidden', !!r.victory);
+    if (!r.victory) {
+      defeatHint.innerHTML = `⚔ 本局在第 ${r.layer || 1} 层第 ${r.actIndex + 1} 幕战败 · <b>未通过关底领主</b><br/>` +
+        `<small>只有击败第 6 幕的守关领主（终焉之主）才会触发天赋选择与下一层入口；战败则本局结束，回到主菜单。</small>`;
+    }
 
     const storyBox = document.getElementById('end-story-box');
     const choicesBox = document.getElementById('end-choices');
@@ -997,6 +1044,7 @@
     }
 
     document.getElementById('end-stats').innerHTML = `
+      <div class="end-stat"><b>${r.layer || 1}/6</b><span>抵达层数</span></div>
       <div class="end-stat"><b>${r.victory ? '6/6' : `${r.actIndex + 1}/6`}</b><span>推进幕数</span></div>
       <div class="end-stat"><b>${r.totalTurns}</b><span>累计回合</span></div>
       <div class="end-stat"><b>${r.chemistryTriggers}</b><span>地脉化学次数</span></div>
@@ -1180,13 +1228,26 @@
     document.getElementById('btn-open-memories').onclick = () => { Sound.unlock(); Sound.click(); openMemoriesModal(); };
     document.getElementById('btn-close-memories').onclick = () => { Sound.click(); closeTopModal(); };
 
-    document.getElementById('asc-minus').onclick = () => { Sound.click(); selectedAscension = Math.max(0, selectedAscension - 1); renderMenu(); };
-    document.getElementById('asc-plus').onclick = () => { Sound.click(); selectedAscension = Math.min(state.meta.MaxAscensionUnlocked, selectedAscension + 1); renderMenu(); };
     document.getElementById('btn-start-run').onclick = async () => {
       Sound.unlock(); Sound.echo();
       const seedStr = document.getElementById('seed-input').value.trim();
       const seed = seedStr ? (parseInt(seedStr, 10) || 0) : 0;
-      const res = await api('/api/run/start', { staffId: selectedStaffId, ascension: selectedAscension, seed });
+      const res = await api('/api/run/start', { staffId: selectedStaffId, seed });
+      if (!res.ok) { showToast(res.message || res.error); return; }
+      state = res; render();
+    };
+
+    document.getElementById('btn-layer-rest').onclick = async () => {
+      if (busy) return;
+      Sound.click();
+      const res = await api('/api/layer/rest', {});
+      if (!res.ok) { showToast(res.message || res.error); return; }
+      state = res; render();
+    };
+    document.getElementById('btn-layer-next').onclick = async () => {
+      if (busy) return;
+      Sound.echo();
+      const res = await api('/api/layer/next', {});
       if (!res.ok) { showToast(res.message || res.error); return; }
       state = res; render();
     };

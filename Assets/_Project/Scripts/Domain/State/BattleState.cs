@@ -279,7 +279,7 @@ namespace ElementCorridor.Domain
         public BattlePhase Phase = BattlePhase.NotStarted;
         public int Turn;
         public int ActIndex;
-        public int AscensionLevel;
+        public int LayerIndex = 1;
         public int NextCardInstanceId = 1;
         public int NextEnemyRuntimeId = 1;
 
@@ -341,7 +341,7 @@ namespace ElementCorridor.Domain
                 Phase = Phase,
                 Turn = Turn,
                 ActIndex = ActIndex,
-                AscensionLevel = AscensionLevel,
+                LayerIndex = LayerIndex,
                 NextCardInstanceId = NextCardInstanceId,
                 NextEnemyRuntimeId = NextEnemyRuntimeId,
                 Rng = Rng != null ? Rng.Clone() : null,

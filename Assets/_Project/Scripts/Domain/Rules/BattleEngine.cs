@@ -52,7 +52,8 @@ namespace ElementCorridor.Domain
             int playerMaxHp,
             IList<string> ownedCoreIds,
             uint seed,
-            int ascensionLevel = 0)
+            int layerIndex = 1,
+            IList<string> talentIds = null)
         {
             var events = new List<IBattleEvent>();
             _undoSnapshot = null;
@@ -63,7 +64,7 @@ namespace ElementCorridor.Domain
                 Phase = BattlePhase.PlayerTurn,
                 Turn = 0,
                 ActIndex = encounter.ActIndex,
-                AscensionLevel = ascensionLevel,
+                LayerIndex = Math.Max(1, Math.Min(6, layerIndex)),
                 Rng = new SeededRng(seed)
             };
 
@@ -96,10 +97,10 @@ namespace ElementCorridor.Domain
                 _chemistry.InfuseZone(_state, 0, ZoneTerrain.Scorched, 2, events);
             }
 
-            // Spawn enemies with act & ascension scaling
-            // 六幕制：每幕系数较原三幕减半，使终局强度与旧版三幕相当
-            float hpMult = 1f + 0.12f * encounter.ActIndex + (ascensionLevel >= 3 ? 0.10f : 0f);
-            float atkMult = 1f + 0.06f * encounter.ActIndex + (ascensionLevel >= 3 ? 0.10f : 0f);
+            // 难度由回廊层数驱动：每深一层 HP +10%、攻击 +6%；幕内递增保留
+            int depth = _state.LayerIndex - 1;
+            float hpMult = 1f + 0.12f * encounter.ActIndex + 0.10f * depth;
+            float atkMult = 1f + 0.06f * encounter.ActIndex + 0.06f * depth;
             for (int i = 0; i < encounter.Spawns.Count; i++)
             {
                 EnemySpawnSpec sp = encounter.Spawns[i];
@@ -135,7 +136,36 @@ namespace ElementCorridor.Domain
                     SpecialValue = def.SpecialValue,
                     SpecialTerrain = def.SpecialTerrain
                 };
+
+                // 深层领主新机制：大招更频繁、威力更强、开局带甲；第 4 层起追加被动
+                if (depth > 0 && def.Role == EnemyRole.Boss)
+                {
+                    enemy.SpecialInterval = Math.Max(1, def.SpecialInterval - depth / 2);
+                    enemy.SpecialValue = (int)Math.Round(def.SpecialValue * (1f + 0.15f * depth));
+                    enemy.Armor += 8 * depth;
+                    if (depth >= 3 && enemy.Passive == EnemyPassiveKind.None)
+                    {
+                        enemy.Passive = (EnemyPassiveKind)(1 + (encounter.ActIndex % 6));
+                        enemy.PassiveValue = 6;
+                    }
+                }
                 _state.Enemies.Add(enemy);
+            }
+
+            // 层间天赋在战斗中的即时效果
+            if (talentIds != null)
+            {
+                for (int t = 0; t < talentIds.Count; t++)
+                {
+                    string tid = talentIds[t];
+                    if (tid == "talent_bulwark") _state.Player.WardAmount += 15;
+                    else if (tid == "talent_insight") _state.Player.BaseDrawPerTurn += 1;
+                    else if (tid == "talent_attunement")
+                    {
+                        ZoneTerrain[] pool = new[] { ZoneTerrain.Scorched, ZoneTerrain.Wet, ZoneTerrain.Frost, ZoneTerrain.Toxic, ZoneTerrain.Charged };
+                        _chemistry.InfuseZone(_state, 0, pool[_state.Rng.Range(0, pool.Length)], 3, events);
+                    }
+                }
             }
 
             // Build draw pile (respect Innate cards placed on top)
@@ -289,7 +319,7 @@ namespace ElementCorridor.Domain
             var effects = def.GetEffects(ci.Upgraded);
             for (int i = 0; i < effects.Count; i++)
             {
-                if (_state.Phase == BattlePhase.Defeat) break; // Immediate death short-circuit!
+                if (_state.Phase == BattlePhase.Defeat || _state.Phase == BattlePhase.Victory) break; // Battle ended - short-circuit!
 
                 EffectSpec fx = effects[i];
                 ResolveEffect(fx, def.Element, targetEnemy, targetZone, harmonicRepeat, ref primaryEvaded, ref hiddenInfoRevealed, events);
@@ -1054,7 +1084,19 @@ namespace ElementCorridor.Domain
 
         private void TriggerPlayerDefeat(List<IBattleEvent> events)
         {
-            if (_state.Phase == BattlePhase.Defeat) return;
+            if (_state.Phase == BattlePhase.Defeat || _state.Phase == BattlePhase.Victory) return;
+
+            // 同归于尽判定：若玩家致死的这一击同时清空了所有敌人（例如反伤 /
+            // 自伤卡击杀关底领主），按"已击败全部敌人"处理，避免打赢 Boss 却
+            // 被误判为战败、从而错过层间天赋与下一层入口。
+            if (_state.AllEnemiesDead())
+            {
+                _state.Player.Hp = 1;
+                _state.Phase = BattlePhase.Victory;
+                events.Add(new BattleEndedEvent { Victory = true, TurnsTaken = _state.Turn, RemainingPlayerHp = 1 });
+                return;
+            }
+
             _state.Player.Hp = 0;
             _state.Phase = BattlePhase.Defeat;
             events.Add(new BattleEndedEvent { Victory = false, TurnsTaken = _state.Turn, RemainingPlayerHp = 0 });

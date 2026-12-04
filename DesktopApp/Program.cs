@@ -363,7 +363,7 @@ namespace ElementCorridor.DesktopHost
                 if (path == "/api/run/start")
                 {
                     string err;
-                    bool ok = _session.StartNewRun(GetStr(body, "staffId"), GetInt(body, "ascension", 0), (uint)GetInt(body, "seed", 0), out err);
+                    bool ok = _session.StartNewRun(GetStr(body, "staffId"), (uint)GetInt(body, "seed", 0), out err);
                     WriteJson(stream, 200, BuildActionResponse(ok, err, null));
                     return;
                 }
@@ -430,6 +430,25 @@ namespace ElementCorridor.DesktopHost
                 if (path == "/api/campfire/upgrade") { string msg; bool ok = _session.UseCampfireUpgrade(GetInt(body, "cardInstanceId", -1), out msg); WriteJson(stream, 200, BuildActionResponse(ok, msg, null)); return; }
                 if (path == "/api/campfire/infuse") { string msg; bool ok = _session.UseCampfireInfuse((ZoneTerrain)GetInt(body, "terrain", 1), out msg); WriteJson(stream, 200, BuildActionResponse(ok, msg, null)); return; }
                 if (path == "/api/campfire/leave") { WriteJson(stream, 200, BuildActionResponse(_session.LeaveCampfire(), "", null)); return; }
+                if (path == "/api/layer/talent")
+                {
+                    string err;
+                    bool ok = _session.PickLayerTalent(GetInt(body, "choiceIndex", 0), out err);
+                    WriteJson(stream, 200, BuildActionResponse(ok, err, null)); return;
+                }
+                if (path == "/api/layer/rest")
+                {
+                    string err;
+                    bool ok = _session.BeginLayerRest(out err);
+                    WriteJson(stream, 200, BuildActionResponse(ok, err, null)); return;
+                }
+                if (path == "/api/layer/next")
+                {
+                    string err;
+                    bool ok = _session.EnterNextLayer(out err);
+                    if (ok) SaveMeta(_session.Meta);
+                    WriteJson(stream, 200, BuildActionResponse(ok, err, null)); return;
+                }
                 if (path == "/api/event/choose") { WriteJson(stream, 200, BuildActionResponse(_session.ResolveEventChoice(GetInt(body, "choiceIndex", 0)), "", null)); return; }
                 if (path == "/api/event/leave") { WriteJson(stream, 200, BuildActionResponse(_session.LeaveEvent(), "", null)); return; }
                 if (path == "/api/run/menu") { SaveMeta(_session.Meta); _session.ReturnToMenu(); WriteJson(stream, 200, BuildActionResponse(true, "", null)); return; }
@@ -586,20 +605,22 @@ namespace ElementCorridor.DesktopHost
             return new Dictionary<string, object>
             {
                 { "ok", true }, { "meta", _session.Meta },
-                { "catalog", new Dictionary<string, object> { { "cards", cardsDict }, { "cores", coresDict }, { "staffs", staffsList } } },
+                { "catalog", new Dictionary<string, object> { { "cards", cardsDict }, { "cores", coresDict }, { "staffs", staffsList }, { "talents", TalentCatalog.GetAll() } } },
                 { "run", new Dictionary<string, object>
                     {
                         { "screen", _session.Run.Screen.ToString() }, { "isPrologue", _session.Run.IsPrologue },
                         { "prologueStep", _session.Run.PrologueStep }, { "endingChosen", _session.Run.EndingChosen },
                         { "staffId", _session.Run.StaffId }, { "seed", _session.Run.Seed },
-                        { "ascension", _session.Run.AscensionLevel }, { "actIndex", _session.Run.ActIndex },
+                        { "layer", _session.Run.LayerIndex }, { "actIndex", _session.Run.ActIndex },
                         { "stepIndex", _session.Run.StepIndex }, { "coins", _session.Run.Coins },
                         { "hp", _session.Run.PlayerHp }, { "maxHp", _session.Run.PlayerMaxHp },
                         { "totalTurns", _session.Run.TotalTurns }, { "enemiesDefeated", _session.Run.EnemiesDefeated },
                         { "chemistryTriggers", _session.Run.ChemistryTriggers }, { "echoTriggers", _session.Run.EchoTriggers },
                         { "nextTerrain", _session.Run.NextBattlePresetTerrain.ToString() }, { "victory", _session.Run.Victory },
                         { "ashEarned", _session.Run.AshEarnedThisRun }, { "deck", _session.Run.MasterDeck },
-                        { "cores", _session.Run.OwnedCoreIds }, { "doors", SerializeDoors(_session.Run.CurrentDoors) },
+                        { "cores", _session.Run.OwnedCoreIds }, { "talents", _session.Run.TalentIds },
+                        { "pendingTalents", _session.Run.PendingTalents }, { "layerRestUsed", _session.Run.LayerRestUsed },
+                        { "isLayerRest", _session.Run.IsLayerRest }, { "doors", SerializeDoors(_session.Run.CurrentDoors) },
                         { "reward", _session.Run.PendingReward }, { "shop", _session.Run.CurrentShop },
                         { "event", _session.Run.CurrentEvent }, { "campfireUsed", _session.Run.CampfireUsed },
                         { "notice", _session.Run.LastNotice }

@@ -1,8 +1,8 @@
 // ============================================================
 // RunSession.cs -- Complete Single-Player Roguelite Run Manager
-// Pure C# (zero Unity deps): Staff Select -> 6-Act Branching Doors (Six-Faced Corridor)
-// -> Battle / Reward / Relay Shop / Forge Campfire / 8 Events /
-// Boss -> Victory/Defeat + Ash Unlocks + Ascension 0..10.
+// Pure C# (zero Unity deps): Staff Select -> 6-Layer x 6-Act Branching Doors
+// -> Battle / Reward / Relay Shop / Forge Campfire / Events -> Layer Boss
+// -> Talent Draft + Next Layer / Rest -> Layer 6 Clear = Corridor Core Relic.
 // ============================================================
 using System;
 using System.Collections.Generic;
@@ -62,7 +62,7 @@ namespace ElementCorridor.Domain
                 StaffId = staff.Id,
                 Seed = 20260101u,
                 Rng = new SeededRng(20260101u),
-                AscensionLevel = 0,
+                LayerIndex = 1,
                 ActIndex = 0,
                 StepIndex = 0,
                 Coins = 50,
@@ -101,7 +101,7 @@ namespace ElementCorridor.Domain
                 }
             };
 
-            _battleEngine.StartBattle(enc, staff, _run.MasterDeck, 80, 80, null, 20260101u, 0);
+            _battleEngine.StartBattle(enc, staff, _run.MasterDeck, 80, 80, null, 20260101u, 1, null);
             // Tune prologue enemy HPs & pre-apply Burn on Imp so the 3-step showcase feels exhilarating!
             if (_battleEngine.State.Enemies.Count >= 2)
             {
@@ -143,14 +143,13 @@ namespace ElementCorridor.Domain
             return true;
         }
 
-        public bool StartNewRun(string staffId, int ascensionLevel, uint seed, out string error)
+        public bool StartNewRun(string staffId, uint seed, out string error)
         {
             error = null;
             StaffDefinition staff = _catalog.GetStaff(staffId);
             if (staff == null) { error = "无效的法杖 ID"; return false; }
             if (!_meta.UnlockedStaffIds.Contains(staffId)) { error = "该法杖尚未解锁"; return false; }
 
-            int asc = Math.Max(0, Math.Min(_meta.MaxAscensionUnlocked, ascensionLevel));
             uint finalSeed = seed == 0u ? (uint)(Environment.TickCount & 0x7FFFFFFF) + 1u : seed;
 
             _run = new RunState
@@ -159,13 +158,13 @@ namespace ElementCorridor.Domain
                 StaffId = staff.Id,
                 Seed = finalSeed,
                 Rng = new SeededRng(finalSeed),
-                AscensionLevel = asc,
+                LayerIndex = 1,
                 ActIndex = 0,
                 StepIndex = 0,
                 Coins = 65,
                 PlayerHp = staff.StartingMaxHp,
                 PlayerMaxHp = staff.StartingMaxHp,
-                LastNotice = "踏入第 1 幕 · " + ACT_NAMES[0]
+                LastNotice = "踏入第 1 层 · 第 1 幕 · " + ACT_NAMES[0]
             };
 
             _nextMasterCardId = 1;
@@ -175,17 +174,6 @@ namespace ElementCorridor.Domain
                 {
                     InstanceId = _nextMasterCardId++,
                     CardId = staff.StarterDeckCardIds[i],
-                    Upgraded = false
-                });
-            }
-
-            // Ascension 5+: adds 1 Leyline Clog curse to starter deck
-            if (asc >= 5)
-            {
-                _run.MasterDeck.Add(new CardInstance
-                {
-                    InstanceId = _nextMasterCardId++,
-                    CardId = "curse_leyline_clog",
                     Upgraded = false
                 });
             }
@@ -212,7 +200,9 @@ namespace ElementCorridor.Domain
                     DoorIndex = 0,
                     Kind = NodeKind.Boss,
                     Title = "守关领主 · " + (bossEnc != null ? bossEnc.DisplayName : "终焉之门"),
-                    Subtitle = "击败后全额回血并进入下一幕",
+                    Subtitle = _run.ActIndex >= ACT_NAMES.Length - 1
+                        ? "击败后选择天赋并深入下一层"
+                        : "击败后全额回血并进入下一幕",
                     PreviewTerrain = bossEnc != null ? bossEnc.InitialZones[0] : ZoneTerrain.Neutral,
                     EncounterId = bossEnc != null ? bossEnc.Id : ""
                 });
@@ -385,10 +375,35 @@ namespace ElementCorridor.Domain
                 _run.NextBattlePresetTerrain = ZoneTerrain.Neutral;
             }
 
+            DeepenEncounter(enc);
+
             StaffDefinition staff = _catalog.GetStaff(_run.StaffId);
-            uint battleSeed = _run.Rng.State ^ (uint)(_run.ActIndex * 997 + _run.StepIndex * 131 + 17);
-            _battleEngine.StartBattle(enc, staff, _run.MasterDeck, _run.PlayerHp, _run.PlayerMaxHp, _run.OwnedCoreIds, battleSeed, _run.AscensionLevel);
+            uint battleSeed = _run.Rng.State ^ (uint)(_run.LayerIndex * 7919 + _run.ActIndex * 997 + _run.StepIndex * 131 + 17);
+            _battleEngine.StartBattle(enc, staff, _run.MasterDeck, _run.PlayerHp, _run.PlayerMaxHp,
+                _run.OwnedCoreIds, battleSeed, _run.LayerIndex, _run.TalentIds);
             _run.Screen = RunScreen.Battle;
+        }
+
+        // 越深的回廊敌人越多：普通/精英每层 +1（最多 +3），领主战每层 +1（最多 +2）
+        private void DeepenEncounter(EncounterDefinition enc)
+        {
+            int extra = enc.IsBoss ? Math.Min(2, _run.LayerIndex - 1) : Math.Min(3, _run.LayerIndex - 1);
+            if (extra <= 0) return;
+
+            var pool = new List<string>();
+            var actEncs = _catalog.GetEncountersForAct(enc.ActIndex);
+            for (int e = 0; e < actEncs.Count && e < 2; e++)
+            {
+                var spawns = actEncs[e].Spawns;
+                for (int i = 0; i < spawns.Count; i++) pool.Add(spawns[i].EnemyId);
+            }
+            if (pool.Count == 0) return;
+
+            for (int i = 0; i < extra; i++)
+            {
+                string id = pool[_run.Rng.Range(0, pool.Count)];
+                enc.Spawns.Add(new EnemySpawnSpec { EnemyId = id, ZoneOverride = i % 3 });
+            }
         }
 
         public CommandResult ExecuteBattleCommand(IBattleCommand cmd)
@@ -473,8 +488,8 @@ namespace ElementCorridor.Domain
             bool isBoss = _run.StepIndex >= 4;
             if (isBoss && _run.ActIndex >= ACT_NAMES.Length - 1)
             {
-                // Final boss skipped -> still count as a full clear
-                FinishRun(true);
+                // 层底 Boss 跳过 -> 同样进入层间结算
+                OnLayerCleared();
                 return true;
             }
 
@@ -493,12 +508,13 @@ namespace ElementCorridor.Domain
 
             if (isBoss && _run.ActIndex >= 5)
             {
-                // Full 6-Act Victory (Six-Faced Corridor)!
-                FinishRun(true);
+                // 本层通关：进入层间结算（选天赋 + 下一层 / 休整）
+                OnLayerCleared();
                 return;
             }
 
             int coins = isBoss ? 100 : (isElite ? 65 : 35 + _run.ActIndex * 10);
+            if (HasTalent("talent_fortune")) coins = (int)Math.Round(coins * 1.30f);
             var reward = new RewardState
             {
                 CoinsGained = coins,
@@ -532,21 +548,137 @@ namespace ElementCorridor.Domain
             FinishRun(false);
         }
 
-        private void FinishRun(bool victory)
+        private void FinishRun(bool victory, bool fullClear = false)
         {
             _run.Victory = victory;
             _run.Screen = RunScreen.RunEnd;
-            int ash = (victory ? 60 : 12) + _run.ActIndex * 18 + _run.StepIndex * 4 + _run.AscensionLevel * 8;
+            int ash = (fullClear ? 200 : (victory ? 60 : 12))
+                + _run.ActIndex * 18 + _run.StepIndex * 4 + (_run.LayerIndex - 1) * 20;
             _run.AshEarnedThisRun = ash;
             _meta.Ash += ash;
             _meta.TotalRunsPlayed++;
-            UnlockMemoryForRun(victory);
-            if (victory)
+            int reached = fullClear ? 6 : _run.LayerIndex;
+            if (_meta.BestLayerReached < reached) _meta.BestLayerReached = reached;
+            UnlockMemoryForRun(fullClear || victory);
+            if (fullClear)
             {
                 _meta.TotalWins++;
-                if (_run.AscensionLevel >= _meta.MaxAscensionUnlocked && _meta.MaxAscensionUnlocked < 10)
-                    _meta.MaxAscensionUnlocked++;
+                _meta.CorridorCoreObtained = true;
             }
+        }
+
+        // ============================================================
+        // 六层轮回：层间结算、天赋三选一、营地休整、进入下一层
+        // ============================================================
+        private void OnLayerCleared()
+        {
+            if (_run.LayerIndex >= 6)
+            {
+                // 通关第六层：获得终极道具「回廊核心」并结束本局
+                FinishRun(true, true);
+                return;
+            }
+            _run.PendingTalents = RollTalentChoices();
+            _run.LayerRestUsed = false;
+            _run.IsLayerRest = false;
+            _run.Screen = RunScreen.LayerTransition;
+            _run.LastNotice = "第 " + _run.LayerIndex + " 层回廊已贯通 · 选择天赋并决定下一程";
+        }
+
+        private List<string> RollTalentChoices()
+        {
+            var pool = new List<string>();
+            var all = TalentCatalog.GetAll();
+            for (int i = 0; i < all.Count; i++)
+                if (!_run.TalentIds.Contains(all[i].Id)) pool.Add(all[i].Id);
+            var result = new List<string>();
+            while (result.Count < 3 && pool.Count > 0)
+            {
+                int idx = _run.Rng.Range(0, pool.Count);
+                result.Add(pool[idx]);
+                pool.RemoveAt(idx);
+            }
+            return result;
+        }
+
+        public bool PickLayerTalent(int choiceIndex, out string error)
+        {
+            error = null;
+            if (_run.Screen != RunScreen.LayerTransition) { error = "当前不在层间结算"; return false; }
+            if (choiceIndex < 0 || choiceIndex >= _run.PendingTalents.Count) { error = "无效的天赋选项"; return false; }
+            TalentDefinition def = TalentCatalog.Get(_run.PendingTalents[choiceIndex]);
+            if (def == null) { error = "未找到天赋定义"; return false; }
+            _run.TalentIds.Add(def.Id);
+            if (def.Kind == "MaxHp")
+            {
+                _run.PlayerMaxHp += def.Value;
+                _run.PlayerHp = Math.Min(_run.PlayerMaxHp, _run.PlayerHp + def.Value);
+            }
+            _run.PendingTalents.Clear();
+            _run.LastNotice = "获得天赋「" + def.Name + "」：" + def.Desc;
+            return true;
+        }
+
+        public bool BeginLayerRest(out string error)
+        {
+            error = null;
+            if (_run.Screen != RunScreen.LayerTransition) { error = "当前不在层间结算"; return false; }
+            if (_run.PendingTalents.Count > 0) { error = "请先选择一项天赋"; return false; }
+            if (_run.LayerRestUsed) { error = "本层休整机会已用完"; return false; }
+            _run.LayerRestUsed = true;
+            _run.IsLayerRest = true;
+            _run.CampfireUsed = false;
+            _run.Screen = RunScreen.Campfire;
+            return true;
+        }
+
+        public bool EnterNextLayer(out string error)
+        {
+            error = null;
+            if (_run.Screen != RunScreen.LayerTransition) { error = "当前不在层间结算"; return false; }
+            if (_run.PendingTalents.Count > 0) { error = "请先选择一项天赋"; return false; }
+            if (_run.LayerIndex >= 6) { error = "已抵达最深回廊"; return false; }
+
+            _run.LayerIndex++;
+            _run.ActIndex = 0;
+            _run.StepIndex = 0;
+            int healPct = HasTalent("talent_mending") ? 75 : 50;
+            _run.PlayerHp = Math.Min(_run.PlayerMaxHp, _run.PlayerHp + (int)Math.Round(_run.PlayerMaxHp * healPct / 100f));
+            _run.IsLayerRest = false;
+            _run.LayerRestUsed = false;
+            _run.PendingReward = null;
+            _run.CurrentShop = null;
+            _run.CurrentEvent = null;
+            _run.NextBattlePresetTerrain = ZoneTerrain.Neutral;
+
+            // 层开始类天赋：构筑大师补牌、遗物猎手补核心
+            for (int i = 0; i < _run.TalentIds.Count; i++)
+            {
+                string tid = _run.TalentIds[i];
+                if (tid == "talent_draftsman")
+                {
+                    var pool = _catalog.GetRewardPoolCards();
+                    CardDefinition c = pool[_run.Rng.Range(0, pool.Count)];
+                    _run.MasterDeck.Add(new CardInstance { InstanceId = _nextMasterCardId++, CardId = c.Id, Upgraded = false });
+                }
+                else if (tid == "talent_relic")
+                {
+                    string cid = RollUnownedCore();
+                    if (!string.IsNullOrEmpty(cid)) _run.OwnedCoreIds.Add(cid);
+                }
+            }
+
+            _run.Screen = RunScreen.CorridorMap;
+            _run.LastNotice = "深入第 " + _run.LayerIndex + " 层 · 第 1 幕 " + ACT_NAMES[0] + "（生命已恢复）";
+            GenerateDoorsForCurrentStep();
+            return true;
+        }
+
+        private bool HasTalent(string id)
+        {
+            for (int i = 0; i < _run.TalentIds.Count; i++)
+                if (_run.TalentIds[i] == id) return true;
+            return false;
         }
 
         private void UnlockMemoryForRun(bool victory)
@@ -736,7 +868,7 @@ namespace ElementCorridor.Domain
         {
             msg = "";
             if (_run.Screen != RunScreen.Campfire || _run.CampfireUsed) { msg = "无法休整"; return false; }
-            float pct = _run.AscensionLevel >= 2 ? 0.25f : 0.35f;
+            float pct = HasTalent("talent_mending") ? 0.525f : 0.35f;
             int heal = (int)Math.Round(_run.PlayerMaxHp * pct);
             int before = _run.PlayerHp;
             _run.PlayerHp = Math.Min(_run.PlayerMaxHp, _run.PlayerHp + heal);
@@ -773,6 +905,13 @@ namespace ElementCorridor.Domain
         public bool LeaveCampfire()
         {
             if (_run.Screen != RunScreen.Campfire) return false;
+            if (_run.IsLayerRest)
+            {
+                // 层间休整结束后回到层间结算，不推进关卡
+                _run.IsLayerRest = false;
+                _run.Screen = RunScreen.LayerTransition;
+                return true;
+            }
             AdvanceAfterNode();
             return true;
         }
