@@ -50,6 +50,9 @@ namespace ElementCorridor.Tools
             // 2d. All event branches, achievement catalog, and one-time rainbow gem
             VerifyEventsAndAchievements();
 
+            // 2e. Developer skip-layer must advance layer and finalize layer 6
+            VerifyDevSkipLayer();
+
             // 3. Monte Carlo 6-Act Balance Simulation (300 runs x 4 Staffs = 1,200 full runs)
             RunMonteCarloSimulation(300);
             return 0;
@@ -390,6 +393,45 @@ namespace ElementCorridor.Tools
 
             Console.WriteLine(string.Format("  [OK] {0} achievements (<=30) and all {1} event branches resolve with outcomes\n",
                 achievements.Count, eventIds.Length));
+        }
+
+        private static void VerifyDevSkipLayer()
+        {
+            Console.WriteLine("=== Developer Skip-Layer Verification ===");
+            var session = new RunSession(new MvpCatalog(), new RunMetaState());
+            string err;
+            if (!session.StartNewRun("staff_cinder_scepter", 777u, out err))
+                throw new Exception("StartNewRun failed: " + err);
+            if (session.Run.Screen != RunScreen.CorridorMap || !session.EnterDoor(0, out err))
+                throw new Exception("Cannot enter first battle: " + err);
+            if (session.Run.Screen != RunScreen.Battle)
+                throw new Exception("Expected battle before skip-layer");
+
+            if (!session.DevSkipLayer(out err))
+                throw new Exception("DevSkipLayer failed: " + err);
+            if (session.Run.LayerIndex != 2 || session.Run.ActIndex != 0 || session.Run.StepIndex != 0)
+                throw new Exception("Skip-layer did not reset to next layer start");
+            if (session.Run.Screen != RunScreen.CorridorMap)
+                throw new Exception("Skip-layer did not return to corridor map");
+
+            for (int layer = 3; layer <= 6; layer++)
+            {
+                if (!session.DevSkipLayer(out err))
+                    throw new Exception("DevSkipLayer to layer " + layer + " failed: " + err);
+                if (session.Run.LayerIndex != layer)
+                    throw new Exception("Layer mismatch after skip: expected " + layer + ", got " + session.Run.LayerIndex);
+            }
+            // 第 6 层再跳一次应触发灵的终局演出并结算。
+            if (!session.DevSkipLayer(out err))
+                throw new Exception("DevSkipLayer finalization failed: " + err);
+            if (session.Run.Screen != RunScreen.RunEnd)
+                throw new Exception("Skipping layer 6 must finalize the run");
+            if (!session.Meta.RainbowGemObtained)
+                throw new Exception("Skipping layer 6 must still grant rainbow gem");
+            if (session.Run.EndingChosen != "seal" || !session.Meta.UnlockedMemories.Contains("mem_ending_seal"))
+                throw new Exception("Full clear must auto-select the seal ending and unlock its memory");
+
+            Console.WriteLine("  [OK] DevSkipLayer advances to next layer and finalizes layer 6\n");
         }
 
         private static void RunMonteCarloSimulation(int runsPerStaff)

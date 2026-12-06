@@ -35,7 +35,7 @@ namespace ElementCorridor.DesktopHost
             _url = url;
             _userDataDir = userDataDir;
 
-            Text = "元素回廊 · 失落织廊者";
+            Text = "元素回廊";
             BackColor = Color.FromArgb(7, 10, 18);
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(1440, 860);
@@ -125,6 +125,7 @@ namespace ElementCorridor.DesktopHost
         private static string _saveDir;
         private static volatile bool _running = true;
         private static GameWindow _window;
+        private static volatile bool _skipAutoSaveOnce = false;
 
         [STAThread]
         public static int Main(string[] args)
@@ -352,13 +353,6 @@ namespace ElementCorridor.DesktopHost
                     WriteJson(stream, 200, BuildActionResponse(true, "已跳过序章", null));
                     return;
                 }
-                if (path == "/api/run/ending_choice")
-                {
-                    bool ok = _session.ChooseEnding(GetStr(body, "ending"));
-                    if (ok) SaveMeta(_session.Meta);
-                    WriteJson(stream, 200, BuildActionResponse(ok, "", null));
-                    return;
-                }
                 if (path == "/api/staff/unlock")
                 {
                     string msg;
@@ -382,6 +376,7 @@ namespace ElementCorridor.DesktopHost
                 if (path == "/api/run/clear_saved")
                 {
                     ClearActiveRunFile();
+                    _skipAutoSaveOnce = true;
                     WriteJson(stream, 200, BuildActionResponse(true, "", null));
                     return;
                 }
@@ -442,6 +437,14 @@ namespace ElementCorridor.DesktopHost
                     WriteJson(stream, 200, BuildActionResponse(ok, ok ? "已跳过当前关卡" : err, null));
                     return;
                 }
+                if (path == "/api/dev/skip_layer")
+                {
+                    string err;
+                    bool ok = _session.DevSkipLayer(out err);
+                    if (_session.Run.Screen == RunScreen.RunEnd) SaveMeta(_session.Meta);
+                    WriteJson(stream, 200, BuildActionResponse(ok, ok ? "已直接进入下一层" : err, null));
+                    return;
+                }
                 if (path == "/api/reward/coins") { WriteJson(stream, 200, BuildActionResponse(_session.ClaimRewardCoins(), "", null)); return; }
                 if (path == "/api/reward/core") { WriteJson(stream, 200, BuildActionResponse(_session.ClaimRewardCore(), "", null)); return; }
                 if (path == "/api/reward/pick") { WriteJson(stream, 200, BuildActionResponse(_session.PickRewardCard(GetInt(body, "choiceIndex", 0)), "", null)); return; }
@@ -488,6 +491,9 @@ namespace ElementCorridor.DesktopHost
 
         private static Dictionary<string, object> BuildActionResponse(bool ok, string message, List<IBattleEvent> events)
         {
+            // 每次有效操作后即时落盘，避免异常退出或关闭事件未触发导致进度丢失。
+            if (_skipAutoSaveOnce) _skipAutoSaveOnce = false;
+            else SaveActiveRunIfNeeded();
             if (_session.Meta != null && !string.IsNullOrEmpty(_session.Meta.PendingAchievementId)) SaveMeta(_session.Meta);
             var resp = BuildFullSnapshot(events);
             resp["ok"] = ok;
@@ -794,7 +800,12 @@ namespace ElementCorridor.DesktopHost
         internal static void SaveActiveRunIfNeeded()
         {
             if (_session == null) return;
-            if (!_session.HasResumableRun) { ClearActiveRunFile(); return; }
+            if (!_session.HasResumableRun)
+            {
+                // 回主菜单仍保留已保存的旅程；只有本局真正结束才清理存档。
+                if (_session.Run != null && _session.Run.Screen == RunScreen.RunEnd) ClearActiveRunFile();
+                return;
+            }
             RunSnapshot snapshot = _session.CaptureSnapshot();
             if (snapshot == null) return;
             WriteAtomicJson(ActiveRunPath, Json.Serialize(snapshot));

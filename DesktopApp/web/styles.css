@@ -464,6 +464,7 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
   background: rgba(86, 34, 70, 0.94); color: #ffc2e8; border: 1px solid rgba(255,110,190,0.55);
 }
 .btn-dev-skip:hover { background: rgba(120, 44, 96, 0.98); box-shadow: 0 0 14px rgba(255,110,190,0.35); }
+#btn-dev-skip, #btn-dev-skip-layer { width: 100px; font-size: 11px; }
 .dev-setting-row { border: 1px dashed rgba(255,110,190,0.35); }
 .dev-hint { color: var(--muted); font-size: 11px; margin-left: 4px; }
 .btn-end-turn {

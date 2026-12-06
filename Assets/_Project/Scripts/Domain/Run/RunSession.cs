@@ -167,16 +167,6 @@ namespace ElementCorridor.Domain
             _run.Screen = RunScreen.MainMenu;
         }
 
-        public bool ChooseEnding(string endingKey)
-        {
-            if (_run.Screen != RunScreen.RunEnd || !_run.Victory) return false;
-            _run.EndingChosen = endingKey;
-            string memKey = endingKey == "together" ? "mem_ending_together" : "mem_ending_seal";
-            if (!_meta.UnlockedMemories.Contains(memKey))
-                _meta.UnlockedMemories.Add(memKey);
-            return true;
-        }
-
         public bool StartNewRun(string staffId, uint seed, out string error)
         {
             error = null;
@@ -532,6 +522,32 @@ namespace ElementCorridor.Domain
             return true;
         }
 
+        // Developer-only: jump straight to the next layer, skipping talents/rest/rewards.
+        public bool DevSkipLayer(out string error)
+        {
+            error = null;
+            if (_run.Screen == RunScreen.MainMenu || _run.Screen == RunScreen.RunEnd)
+            {
+                error = "当前不在旅程中";
+                return false;
+            }
+            if (_run.LayerIndex >= 6)
+            {
+                // 第六层直接视为通关，保留灵与彩虹宝石的终局演出。
+                OnLayerCleared();
+                return true;
+            }
+
+            _run.PendingTalents.Clear();
+            _run.PendingCoreDecision = null;
+            _run.PendingReward = null;
+            _run.CurrentShop = null;
+            _run.CurrentEvent = null;
+            // 复用正式层间推进逻辑，确保治疗、天赋触发与门生成一致。
+            _run.Screen = RunScreen.LayerTransition;
+            return EnterNextLayer(out error);
+        }
+
         private void OnBattleVictory()
         {
             _run.PlayerHp = _battleEngine.State.Player.Hp;
@@ -613,6 +629,10 @@ namespace ElementCorridor.Domain
                 // v2.4: 灵将 6 枚元素核心融合为彩虹宝石，账号永久生效且只能获取一次
                 _meta.RainbowGemObtained = true;
                 _meta.CorridorCoreObtained = true; // legacy save compatibility
+                // 通关不再让玩家抉择：固定收尾为「带走彩虹宝石 · 继续旅途」。
+                _run.EndingChosen = "seal";
+                if (!_meta.UnlockedMemories.Contains("mem_ending_seal"))
+                    _meta.UnlockedMemories.Add("mem_ending_seal");
                 UnlockAchievement("ach_rainbow");
             }
         }

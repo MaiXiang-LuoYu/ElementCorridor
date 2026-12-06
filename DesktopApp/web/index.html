@@ -172,6 +172,7 @@
 
           <div class="pile-cluster right-piles">
             <button id="btn-dev-skip" class="btn-dev-skip hidden" title="直接跳过当前关卡，进入下一关（需开启开发者模式）">⏭ 跳过关卡</button>
+            <button id="btn-dev-skip-layer" class="btn-dev-skip hidden" title="直接进入下一层，跳过本层剩余内容（需开启开发者模式）">⏭ 跳过该层</button>
             <button id="btn-undo" class="btn-undo hidden" title="撤回上一步 (Z)">↩ 撤回 (Z)</button>
             <button id="btn-end-turn" class="btn-end-turn" title="结束回合 (E / Space)">
               <span>结束回合</span>
@@ -297,7 +298,6 @@
         <div id="end-story-box" class="end-story-box"></div>
         <div id="end-defeat-hint" class="end-defeat-hint hidden"></div>
         <div id="end-core" class="end-core hidden">◆ 彩虹宝石 · 灵将六枚元素核心融合而成（元素伤害与反应伤害永久 +20%）</div>
-        <div id="end-choices" class="event-choices hidden"></div>
         <div id="end-stats" class="end-stats-grid"></div>
         <div class="action-row">
           <button id="btn-end-menu" class="btn-primary btn-xl">返回主界面</button>
@@ -375,7 +375,7 @@
           <button id="btn-fullscreen" class="btn-sm">切换全屏 (F11)</button>
         </div>
         <div class="setting-row dev-setting-row">
-          <span>开发者模式 <small class="dev-hint">战斗中可跳过关卡</small></span>
+          <span>开发者模式 <small class="dev-hint">战斗中可跳过关卡与该层</small></span>
           <button id="btn-dev-mode" class="btn-sm">关闭</button>
         </div>
         <div class="modal-footer">

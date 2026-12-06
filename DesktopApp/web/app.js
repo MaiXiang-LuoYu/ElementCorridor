@@ -4,7 +4,7 @@
 //  - ZERO DOM rebuild on hover preview (in-place overlay updates!)
 //  - Painted 4:3 dark-fantasy card art (ZERO emojis on cards!)
 //  - 3-Step Interactive Prologue Story Tutorial on first boot!
-//  - Boss intro & phase-2 story revelations + 2-Ending Climax!
+//  - Boss intro & phase-2 story revelations + single ending climax!
 //  - Native WebView2 F11 fullscreen + zero-click-loss targeting!
 // ============================================================
 (function () {
@@ -205,7 +205,9 @@
     box.classList.toggle('hidden', !decision);
     if (!decision) return;
 
-    const offered = state.catalog.cores[decision.offeredCoreId] || { name: decision.offeredCoreId, desc: '' };
+    const offeredId = decision.OfferedCoreId || decision.offeredCoreId;
+    const offered = state.catalog.cores[offeredId] || { name: offeredId || '未知核心', desc: '暂无效果说明' };
+    const decisionBonus = decision.ReactionBonusPerAction || decision.reactionBonusPerAction || 10;
     document.getElementById('core-decision-offer').innerHTML =
       `<div class="core-offer-card"><b>新核心 · ${offered.name}</b><p>${offered.desc}</p></div>` +
       `<div class="core-bonus-note">当前反应伤害加成：+${state.run.reactionBonusPct || 0}%</div>`;
@@ -220,7 +222,7 @@
       btn.onclick = async () => {
         Sound.echo();
         state = await api('/api/core/decide', { replaceIndex: idx, melt: false });
-        showToast(`已替换核心，元素反应伤害 +${decision.ReactionBonusPerAction || 10}%`);
+        showToast(`已替换核心，元素反应伤害 +${decisionBonus}%`);
         render();
       };
       list.appendChild(btn);
@@ -229,7 +231,7 @@
     document.getElementById('btn-core-melt').onclick = async () => {
       Sound.burnCard();
       state = await api('/api/core/decide', { replaceIndex: -1, melt: true });
-      showToast(`核心已熔炼，元素反应伤害 +${decision.ReactionBonusPerAction || 10}%`);
+      showToast(`核心已熔炼，元素反应伤害 +${decisionBonus}%`);
       render();
     };
   }
@@ -509,6 +511,7 @@
     document.getElementById('turn-label').textContent = `回合 ${b.turn}`;
     document.getElementById('btn-undo').classList.toggle('hidden', !b.canUndo);
     document.getElementById('btn-dev-skip').classList.toggle('hidden', !devMode);
+    document.getElementById('btn-dev-skip-layer').classList.toggle('hidden', !devMode);
 
     renderHandFan(b, spotlightCardId);
     renderBattleLog();
@@ -1066,33 +1069,16 @@
     }
 
     const storyBox = document.getElementById('end-story-box');
-    const choicesBox = document.getElementById('end-choices');
-    choicesBox.innerHTML = '';
 
     if (r.victory) {
-      if (!r.endingChosen) {
-        storyBox.innerHTML = `<b>${STORY.VICTORY_REVELATION.speaker}</b>${STORY.VICTORY_REVELATION.quote}`;
-        choicesBox.classList.remove('hidden');
-        STORY.VICTORY_REVELATION.choices.forEach(ch => {
-          const btn = document.createElement('button');
-          btn.className = 'event-choice-btn';
-          btn.innerHTML = `<span><b>${ch.title}</b><br/><small style="color:#cfd8ea">${ch.desc}</small></span><small>抉择</small>`;
-          btn.onclick = async () => {
-            Sound.echo();
-            state = await api('/api/run/ending_choice', { ending: ch.key });
-            renderEnd();
-          };
-          choicesBox.appendChild(btn);
-        });
-      } else {
-        const picked = STORY.VICTORY_REVELATION.choices.find(c => c.key === r.endingChosen) || STORY.VICTORY_REVELATION.choices[0];
-        storyBox.innerHTML = `<b>终章 · ${picked.title}</b>${picked.epilogue}`;
-        choicesBox.classList.add('hidden');
-      }
+      // 通关后直接播放唯一终章，不再让玩家做多余抉择。
+      const ending = STORY.VICTORY_REVELATION;
+      storyBox.innerHTML =
+        `<b>${ending.speaker}</b>${ending.quote}` +
+        `<br/><br/><b>终章 · ${ending.title}</b>${ending.epilogue}`;
     } else {
       const whisper = STORY.DEFEAT_WHISPERS[(state.meta.TotalRunsPlayed || 0) % STORY.DEFEAT_WHISPERS.length];
       storyBox.innerHTML = `<b>余烬回响（新记忆碎片已收录至主菜单「回廊记忆册」）</b>${whisper}`;
-      choicesBox.classList.add('hidden');
     }
 
     document.getElementById('end-stats').innerHTML = `
@@ -1364,6 +1350,15 @@
       state = res; busy = false; render();
     };
 
+    document.getElementById('btn-dev-skip-layer').onclick = async () => {
+      if (busy) return;
+      if (!confirm('开发者模式：确定跳过该层？\n（直接进入下一层，不发本层天赋与奖励）')) return;
+      Sound.click(); cancelTargeting(); busy = true;
+      const res = await api('/api/dev/skip_layer', {});
+      showToast(res.message || (res.ok ? '已进入下一层' : '跳层失败'));
+      state = res; busy = false; render();
+    };
+
     document.getElementById('btn-deck-view').onclick = () => { Sound.click(); openDeckModal('view', '完整牌组', state.run.deck); };
     document.getElementById('btn-draw-pile').onclick = () => { Sound.click(); openDeckModal('view', '抽牌堆（乱序）', state.battle.drawPile); };
     document.getElementById('btn-discard-pile').onclick = () => { Sound.click(); openDeckModal('view', '弃牌堆', state.battle.discardPile); };
@@ -1412,7 +1407,7 @@
       devMode = !devMode;
       localStorage.setItem('ec_devmode', devMode ? '1' : '0');
       document.getElementById('btn-dev-mode').textContent = devMode ? '已开启' : '关闭';
-      showToast(devMode ? '开发者模式已开启 · 战斗中可跳过关卡' : '开发者模式已关闭');
+      showToast(devMode ? '开发者模式已开启 · 战斗中可跳过关卡与该层' : '开发者模式已关闭');
       render();
     };
     document.getElementById('btn-return-menu').onclick = async () => { Sound.click(); closeTopModal(); hideDialogue(); state = await api('/api/run/menu', {}); render(); };
