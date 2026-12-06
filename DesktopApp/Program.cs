@@ -36,6 +36,7 @@ namespace ElementCorridor.DesktopHost
             _userDataDir = userDataDir;
 
             Text = "元素回廊";
+            Icon = LoadAppIcon();
             BackColor = Color.FromArgb(7, 10, 18);
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(1440, 860);
@@ -50,6 +51,23 @@ namespace ElementCorridor.DesktopHost
             Load += OnFormLoad;
             KeyDown += OnFormKeyDown;
             FormClosing += OnFormClosing;
+        }
+
+        /// <summary>
+        /// 取程序图标：优先读编译期嵌进来的 app.ico（多尺寸，标题栏/任务栏/Alt-Tab 都清晰），
+        /// 取不到再退回 exe 里的 Win32 图标资源。
+        /// </summary>
+        private static Icon LoadAppIcon()
+        {
+            try
+            {
+                Stream stream = typeof(GameWindow).Assembly.GetManifestResourceStream("app.ico");
+                // 故意不 Dispose：Icon 内部可能仍持有该流
+                if (stream != null) return new System.Drawing.Icon(stream);
+            }
+            catch { /* 落到下面的兜底 */ }
+            try { return System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
+            catch { return null; }
         }
 
         public void ToggleFullscreen()
@@ -87,7 +105,10 @@ namespace ElementCorridor.DesktopHost
         {
             try
             {
-                var env = await CoreWebView2Environment.CreateAsync(null, _userDataDir);
+                // 序章旁白是开屏自动播放的，不需要用户先点一下才允许出声
+                var envOptions = new CoreWebView2EnvironmentOptions(
+                    "--autoplay-policy=no-user-gesture-required");
+                var env = await CoreWebView2Environment.CreateAsync(null, _userDataDir, envOptions);
                 await _webView.EnsureCoreWebView2Async(env);
 
                 // Pure native game feel: disable browser chrome, context menu, zoom, status bar, autofill
@@ -262,6 +283,8 @@ namespace ElementCorridor.DesktopHost
                     string rawUrl = reqParts[1];
                     int qIdx = rawUrl.IndexOf('?');
                     string path = qIdx >= 0 ? rawUrl.Substring(0, qIdx) : rawUrl;
+                    // 浏览器会把中文文件名百分号编码（m4a/导入.m4a → m4a/%E5%AF%BC...），先还原
+                    try { path = Uri.UnescapeDataString(path); } catch { }
 
                     int contentLength = 0;
                     for (int i = 1; i < lines.Length; i++)
@@ -724,6 +747,10 @@ namespace ElementCorridor.DesktopHost
             if (e == ".jpg" || e == ".jpeg") return "image/jpeg";
             if (e == ".svg") return "image/svg+xml";
             if (e == ".json") return "application/json; charset=utf-8";
+            if (e == ".m4a" || e == ".mp4") return "audio/mp4";
+            if (e == ".mp3") return "audio/mpeg";
+            if (e == ".ogg") return "audio/ogg";
+            if (e == ".wav") return "audio/wav";
             return "application/octet-stream";
         }
 

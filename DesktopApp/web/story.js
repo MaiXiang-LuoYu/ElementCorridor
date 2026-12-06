@@ -4,18 +4,22 @@
 // 神秘宝石进入元素回廊。灵是秘境守护者，在第六层终局首次现身。
 // ============================================================
 (function (global) {
+  // 序章旁白三段共用 导入.m4a：0-20s / 20-40s / 40s-结尾（全长 61.6s）
   const PROLOGUE_CURTAIN = [
     {
       speaker: '旁白',
-      text: '你不是初出茅庐的学徒。三十年来，你走遍大陆的火山、冰原与雷暴带，熟知每一种元素，也熟知它们彼此碰撞时会诞生什么。'
+      text: '你不是初出茅庐的学徒。三十年来，你走遍大陆的火山、冰原与雷暴带，熟知每一种元素，也熟知它们彼此碰撞时会诞生什么。',
+      voice: { file: '导入.m4a', start: 0, end: 20 }
     },
     {
       speaker: '旁白',
-      text: '你听闻过一则传闻：某处秘境深处藏着一枚能提升魔法感知的宝石。有人把它称作「彩虹宝石」，也有人说，那只是守护者编织的诱饵。'
+      text: '你听闻过一则传闻：某处秘境深处藏着一枚能提升魔法感知的宝石。有人把它称作「彩虹宝石」，也有人说，那只是守护者编织的诱饵。',
+      voice: { file: '导入.m4a', start: 20, end: 40 }
     },
     {
       speaker: '旁白',
-      text: '你循着六元素共鸣的痕迹一路追来，最终站在了这座悬浮于虚空的古石长廊前。脚下的石板正泛起微光——元素回廊，终于向你敞开了门。'
+      text: '你循着六元素共鸣的痕迹一路追来，最终站在了这座悬浮于虚空的古石长廊前。脚下的石板正泛起微光——元素回廊，终于向你敞开了门。',
+      voice: { file: '导入.m4a', start: 40 }
     }
   ];
 
@@ -27,7 +31,8 @@
       text: '前排【熔岩守卫】正举锤蓄力重劈。你太熟悉这种节奏了——用【疾风推斥】把他推入中廊，让他的重击当场破招降级。',
       highlightCardId: 'card_wind_push',
       highlightEnemyIdx: 0,
-      enemyWhisper: '“……又一个自称精通元素的人……别小看这道火闸。”'
+      enemyWhisper: '“……又一个自称精通元素的人……别小看这道火闸。”',
+      voice: { file: '教学1.m4a' }
     },
     {
       step: 1,
@@ -36,7 +41,8 @@
       text: '很好。中廊满是焦土与灼烧，对带灼烧的【焰苗小鬼】打出【冰火相冲】——冰火相撞会把石板化作导电的【水洼】。',
       highlightCardId: 'card_ice_clash',
       highlightEnemyIdx: 1,
-      enemyWhisper: null
+      enemyWhisper: null,
+      voice: { file: '教学2.m4a' }
     },
     {
       step: 2,
@@ -45,7 +51,8 @@
       text: '就是现在。中廊已被浸为水洼，把【落雷引弧】劈向任意敌人——闪电会顺着水面贯穿整段走廊。这正是你赖以成名的手段。',
       highlightCardId: 'card_thunder_arc',
       highlightEnemyIdx: 1,
-      enemyWhisper: null
+      enemyWhisper: null,
+      voice: { file: '教学3.m4a' }
     },
     {
       step: 3,
@@ -54,9 +61,13 @@
       text: '你的手法没有生疏。解决残余敌人，继续深入——六道元素回廊之后，那枚宝石应该正在等你。',
       highlightCardId: null,
       highlightEnemyIdx: -1,
-      enemyWhisper: null
+      enemyWhisper: null,
+      voice: { file: '序章收尾.m4a' }
     }
   ];
+
+  // 仅「序章战斗打赢」时播报；玩家主动跳过教学不播
+  const PROLOGUE_COMPLETE_VOICE = { file: '序章完成.m4a' };
 
   const BOSS_DIALOGUES = {
     boss_cinder_lord: {
@@ -185,6 +196,7 @@
   global.STORY = {
     PROLOGUE_CURTAIN,
     PROLOGUE_STEPS,
+    PROLOGUE_COMPLETE_VOICE,
     BOSS_DIALOGUES,
     VICTORY_REVELATION,
     DEFEAT_WHISPERS,

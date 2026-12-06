@@ -23,5 +23,6 @@
 /*.opendb
 /*.VC.db
 /Tools/bin/
+# 构建产物：从仓库拉取后用 Tools/BuildDesktopExe.ps1 重新生成，不入库
 /Release/
 /saves/

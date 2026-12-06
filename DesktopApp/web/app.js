@@ -69,6 +69,7 @@
   let battleLog = [];
   let modalStack = [];
   let curtainIdx = 0;
+  let sceneBusy = false; // 场景过渡进行中：期间屏蔽连点与 Esc
 
   async function api(path, payload) {
     const res = await fetch(path, {
@@ -140,6 +141,29 @@
   function hideDialogue() {
     pendingDialogue = null;
     document.getElementById('dialogue-banner').classList.add('hidden');
+    Voice.stop();
+  }
+
+  // ===== 序章语音状态 =====
+  // 旁白/教学只在「换到新的一段」时播放，不在每次 render 重播。
+  let lastPrologueStep = -1;
+  let wasPrologueState = false;
+  let prologueSkipRequested = false;
+
+  function syncPrologueVoice() {
+    const now = !!(state.run && state.run.isPrologue);
+    // 新一局序章开始，清掉上一轮的跳过标记，否则重打序章时「完成」会被误吞
+    if (now && !wasPrologueState) prologueSkipRequested = false;
+    if (wasPrologueState && !now) {
+      lastPrologueStep = -1;
+      // 只有「打赢序章战斗」才播报完成；玩家主动跳过教学不算
+      if (!prologueSkipRequested && state.run.screen === 'MainMenu') {
+        Voice.play(STORY.PROLOGUE_COMPLETE_VOICE);
+      }
+      prologueSkipRequested = false;
+    }
+    if (!now) lastPrologueStep = -1;
+    wasPrologueState = now;
   }
 
   // ===== PROLOGUE STORY CURTAIN =====
@@ -155,6 +179,121 @@
     document.getElementById('curtain-text').textContent = beat.text;
     document.getElementById('btn-curtain-next').textContent =
       curtainIdx >= STORY.PROLOGUE_CURTAIN.length - 1 ? '进入序章实战教学' : '继续';
+    // 三段旁白来自同一个 导入.m4a，按 0-20 / 20-40 / 40-结尾 切开
+    Voice.play(beat.voice);
+  }
+
+  // ===== SCENE TRANSITION: WIPE + FADE (PPT 式「擦除 + 淡入淡出」) =====
+  // 时长需与 styles.css 中 .wipe-band / .scene-leaving / .scene-entering 保持一致
+  const TRANS_SWEEP_MS = 350;   // 单道色带横扫时长
+  const TRANS_STAGGER_MS = 70;  // 道间错位，三道错开即为「擦除」的层叠感
+  const TRANS_BAND_COUNT = 3;   // 与 index.html 中 .wipe-band 的数量一致
+  const TRANS_HOLD_MS = 1000;   // 盖满全屏后的停顿，用来亮出提示文案（留足阅读时间）
+  const TRANS_SPAN_MS = TRANS_SWEEP_MS + TRANS_STAGGER_MS * (TRANS_BAND_COUNT - 1);
+  const REDUCED_MOTION = !!(window.matchMedia &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  function wait(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+
+  function setWipeLabel(tag, label) {
+    tag.textContent = (typeof label === 'function' ? label() : label) || '';
+  }
+
+  // 主体向右扫出：上→中→下逐道离场，露出新画面
+  async function openWipeBands(root, bands) {
+    bands.forEach((el, i) => {
+      el.style.transitionDelay = ((bands.length - 1 - i) * TRANS_STAGGER_MS) + 'ms';
+    });
+    root.classList.add('passing');
+    root.classList.remove('covered');
+    await wait(TRANS_SPAN_MS);
+  }
+
+  function finishSceneTransition(root, bands, tag) {
+    // 先 display:none 再清状态，色带复位回屏外时就不会被看见
+    root.classList.add('hidden');
+    root.classList.remove('busy', 'covered', 'passing');
+    tag.classList.remove('on');
+    bands.forEach(el => { el.style.transitionDelay = ''; });
+  }
+
+  /**
+   * 场景过渡：三层色带自左向右错位扫入盖满全屏，换屏后再继续向右扫出，
+   * 同时旧画面淡出、新画面淡入。
+   * @param {() => Promise<boolean>} task 在全屏被遮挡时执行；返回 false 视为失败，遮罩原路回卷、界面不变。
+   * @param {string|(() => string)} label 盖满时居中的提示文案；传函数则在换屏之后求值。
+   * @returns {Promise<boolean>} 是否成功完成切换
+   */
+  async function playSceneTransition(task, label) {
+    const root = document.getElementById('scene-transition');
+    const tag = document.getElementById('wipe-label');
+    // 没有过渡层或系统要求减少动效时，直接切换
+    if (!root || !tag || REDUCED_MOTION) return await task();
+    if (sceneBusy) return false;
+
+    sceneBusy = true;
+    const bands = Array.from(root.querySelectorAll('.wipe-band'));
+    const leaving = document.querySelector('.screen:not(.hidden)');
+    let entering = null;
+
+    try {
+      tag.textContent = '';
+      tag.classList.remove('on');
+      root.classList.remove('hidden', 'covered', 'passing');
+      void root.offsetHeight; // 强制重排：确保色带从屏外起步，而不是从上次的残位弹出
+      root.classList.add('busy');
+
+      if (leaving) leaving.classList.add('scene-leaving');
+      Sound.wipe();
+
+      // ① 擦除：上→中→下错位扫入，把旧画面整个盖住
+      bands.forEach((el, i) => { el.style.transitionDelay = (i * TRANS_STAGGER_MS) + 'ms'; });
+      root.classList.add('covered');
+      await wait(TRANS_SPAN_MS);
+
+      // ② 遮罩之下换屏，玩家看到的是「擦过去就已经是新场景」
+      let ok = false;
+      try { ok = await task(); }
+      catch (err) { console.error('[scene-transition]', err); ok = false; }
+      // 换完屏立刻摘掉淡出类：.scene-leaving 是 animation forwards，
+      // 留在元素上会让它永远 opacity:0，下次回到该页面就是一片黑。
+      if (leaving) leaving.classList.remove('scene-leaving');
+
+      if (!ok) {
+        await openWipeBands(root, bands); // 失败：原屏原样露回来
+        return false;
+      }
+
+      // ③ 亮出提示 → 停顿 → 色带继续向右扫出，新画面同步淡入
+      setWipeLabel(tag, label);
+      tag.classList.add('on');
+      await wait(TRANS_HOLD_MS);
+
+      const next = document.querySelector('.screen:not(.hidden)');
+      if (next && next !== leaving) {
+        entering = next;
+        entering.classList.add('scene-entering');
+      }
+
+      tag.classList.remove('on');
+      await openWipeBands(root, bands);
+      return true;
+    } finally {
+      // 收尾只在这里做一处：摘动画类、撤遮罩、放开点击。
+      // 无论成功、失败还是中途抛错，都不会把某个页面留在不可见状态。
+      if (leaving) leaving.classList.remove('scene-leaving');
+      if (entering) entering.classList.remove('scene-entering');
+      finishSceneTransition(root, bands, tag);
+      sceneBusy = false;
+    }
+  }
+
+  // 落点提示：告诉玩家擦过去之后会站在哪一层
+  function runDestinationLabel() {
+    const r = state && state.run;
+    if (!r) return '继续旅程';
+    if (r.screen === 'Battle') return '重返战场';
+    return `第 ${r.layer || 1} 层 · ${CORRIDOR_NAMES[r.actIndex] || '回廊'}`;
   }
 
   function getEnemySprite(defId, archetype) {
@@ -173,6 +312,7 @@
   // ===== RENDER PIPELINE =====
   function render() {
     if (!state) return;
+    syncPrologueVoice();
     const scr = state.run.screen;
     const showTop = scr !== 'MainMenu';
     document.getElementById('topbar').classList.toggle('hidden', !showTop);
@@ -334,13 +474,27 @@
           ? `<div class="door-terrain" style="color:${tm.color};border-color:${tm.color}66">起手前廊：${tm.name}</div>` : ''}
       `;
       el.onclick = async () => {
+        if (sceneBusy) return;
         Sound.unlock(); Sound.click();
         battleLog = []; prevEnemyZones = {}; shownBossIntros = {}; hideDialogue();
-        const res = await api('/api/run/door', { doorIndex: d.doorIndex });
-        if (!res.ok) { showToast(res.message || res.error); return; }
-        state = res;
-        if (state.run.screen === 'Battle') Sound.draw();
-        render();
+
+        const enterDoor = async () => {
+          const res = await api('/api/run/door', { doorIndex: d.doorIndex });
+          if (!res || !res.ok) {
+            showToast((res && (res.message || res.error)) || '这扇廊门打不开');
+            return false;
+          }
+          state = res;
+          if (state.run.screen === 'Battle') Sound.draw();
+          render();
+          return true;
+        };
+
+        // 只有战斗类廊门铺过场：驿站/营地/奇遇是同层内的功能面板，
+        // 玩家点完就想立刻看到内容，多铺 2 秒只是拖节奏。
+        const isCombat = d.kind === 'Battle' || d.kind === 'Elite' || d.kind === 'Boss';
+        if (isCombat) await playSceneTransition(enterDoor, d.title);
+        else await enterDoor();
       };
       grid.appendChild(el);
     });
@@ -380,8 +534,14 @@
     let spotlightEnemyId = -1;
     let whisperText = null;
     if (state.run.isPrologue) {
-      const ps = STORY.PROLOGUE_STEPS[Math.min(state.run.prologueStep, STORY.PROLOGUE_STEPS.length - 1)];
+      const stepIdx = Math.min(state.run.prologueStep, STORY.PROLOGUE_STEPS.length - 1);
+      const ps = STORY.PROLOGUE_STEPS[stepIdx];
       showDialogue(ps.speaker, ps.text, ps.badge, true);
+      // 教学配音只在跨步时播放，避免每次状态刷新都把同一句重念一遍
+      if (stepIdx !== lastPrologueStep) {
+        lastPrologueStep = stepIdx;
+        Voice.play(ps.voice);
+      }
       spotlightCardId = ps.highlightCardId;
       if (ps.highlightEnemyIdx >= 0 && b.enemies[ps.highlightEnemyIdx] && b.enemies[ps.highlightEnemyIdx].alive) {
         spotlightEnemyId = b.enemies[ps.highlightEnemyIdx].runtimeId;
@@ -1217,6 +1377,7 @@
 
   window.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
+      if (sceneBusy) return; // 过渡期间不弹设置面板
       if (activeCard) { cancelTargeting(); return; }
       if (closeTopModal()) return;
       openModal('modal-settings');
@@ -1269,12 +1430,17 @@
     };
     document.getElementById('btn-curtain-skip').onclick = async () => {
       Sound.unlock(); Sound.click();
+      Voice.stop();
+      prologueSkipRequested = true; // 跳过不等于打完，别播「序章完成」
       document.getElementById('story-curtain').classList.add('hidden');
       state = await api('/api/prologue/skip', {});
       render();
     };
     document.getElementById('btn-skip-prologue').onclick = async () => {
-      Sound.click(); hideDialogue();
+      Sound.click();
+      Voice.stop();
+      prologueSkipRequested = true;
+      hideDialogue();
       state = await api('/api/prologue/skip', {});
       render();
     };
@@ -1295,18 +1461,36 @@
     document.getElementById('btn-close-achievements').onclick = () => { Sound.click(); closeTopModal(); };
 
     document.getElementById('btn-continue-run').onclick = async () => {
-      Sound.unlock(); Sound.echo();
-      const res = await api('/api/run/continue', {});
-      if (!res.ok) { showToast(res.message || res.error); return; }
-      state = res; render();
+      if (sceneBusy) return;
+      Sound.unlock();
+      await playSceneTransition(async () => {
+        const res = await api('/api/run/continue', {});
+        if (!res || !res.ok) {
+          showToast((res && (res.message || res.error)) || '没有可以继续的旅程');
+          return false;
+        }
+        state = res;
+        Sound.echo();
+        render();
+        return true;
+      }, runDestinationLabel);
     };
     document.getElementById('btn-start-run').onclick = async () => {
-      Sound.unlock(); Sound.echo();
+      if (sceneBusy) return;
+      Sound.unlock();
       const seedStr = document.getElementById('seed-input').value.trim();
       const seed = seedStr ? (parseInt(seedStr, 10) || 0) : 0;
-      const res = await api('/api/run/start', { staffId: selectedStaffId, seed });
-      if (!res.ok) { showToast(res.message || res.error); return; }
-      state = res; render();
+      await playSceneTransition(async () => {
+        const res = await api('/api/run/start', { staffId: selectedStaffId, seed });
+        if (!res || !res.ok) {
+          showToast((res && (res.message || res.error)) || '无法开始新的旅程');
+          return false;
+        }
+        state = res;
+        Sound.echo();
+        render();
+        return true;
+      }, runDestinationLabel);
     };
 
     document.getElementById('btn-layer-rest').onclick = async () => {
@@ -1317,11 +1501,19 @@
       state = res; render();
     };
     document.getElementById('btn-layer-next').onclick = async () => {
-      if (busy) return;
-      Sound.echo();
-      const res = await api('/api/layer/next', {});
-      if (!res.ok) { showToast(res.message || res.error); return; }
-      state = res; render();
+      if (busy || sceneBusy) return;
+      Sound.unlock();
+      await playSceneTransition(async () => {
+        const res = await api('/api/layer/next', {});
+        if (!res || !res.ok) {
+          showToast((res && (res.message || res.error)) || '无法进入下一层');
+          return false;
+        }
+        state = res;
+        Sound.echo();
+        render();
+        return true;
+      }, runDestinationLabel);
     };
 
     document.getElementById('btn-end-turn').onclick = async () => {
@@ -1375,7 +1567,19 @@
     document.getElementById('btn-shop-leave').onclick = async () => { Sound.click(); state = await api('/api/shop/leave', {}); render(); };
     document.getElementById('btn-campfire-leave').onclick = async () => { Sound.click(); state = await api('/api/campfire/leave', {}); render(); };
     document.getElementById('btn-event-leave').onclick = async () => { Sound.click(); state = await api('/api/event/leave', {}); render(); };
-    document.getElementById('btn-end-menu').onclick = async () => { Sound.click(); state = await api('/api/run/menu', {}); render(); };
+    document.getElementById('btn-end-menu').onclick = async () => {
+      if (sceneBusy) return;
+      Sound.unlock();
+      const victory = !!(state && state.run && state.run.victory);
+      await playSceneTransition(async () => {
+        const res = await api('/api/run/menu', {});
+        if (!res || !res.ok) { showToast('返回主菜单失败'); return false; }
+        state = res;
+        Sound.click();
+        render();
+        return true;
+      }, victory ? '旅途终结 · 彩虹宝石已在手' : '旅途终结 · 记忆已收录');
+    };
 
     document.getElementById('btn-speed').onclick = () => {
       speedMult = speedMult === 1 ? 1.5 : speedMult === 1.5 ? 2 : 1;
@@ -1410,7 +1614,24 @@
       showToast(devMode ? '开发者模式已开启 · 战斗中可跳过关卡与该层' : '开发者模式已关闭');
       render();
     };
-    document.getElementById('btn-return-menu').onclick = async () => { Sound.click(); closeTopModal(); hideDialogue(); state = await api('/api/run/menu', {}); render(); };
+    document.getElementById('btn-return-menu').onclick = async () => {
+      if (sceneBusy) return;
+      Sound.click();
+      closeTopModal();
+      hideDialogue();
+
+      const backToMenu = async () => {
+        const res = await api('/api/run/menu', {});
+        if (!res || !res.ok) { showToast('返回主菜单失败'); return false; }
+        state = res;
+        render();
+        return true;
+      };
+
+      // 本来就在主菜单（从菜单里开设置再返回）时不必铺 2 秒过场
+      if (state && state.run && state.run.screen === 'MainMenu') { await backToMenu(); return; }
+      await playSceneTransition(backToMenu, '离开回廊 · 行程已存档');
+    };
     document.getElementById('btn-quit-app').onclick = () => api('/api/app/quit', {});
   }
 

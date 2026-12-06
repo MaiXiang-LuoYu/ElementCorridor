@@ -83,11 +83,114 @@
     }, 2800);
   }
 
+  // ===== 预录语音（序章旁白 / 教学配音）=====
+  // 先用 fetch 取回整段音频再转成 blob URL。本地服务器不支持 Range 请求，
+  // blob 化之后 currentTime 跳转才可靠，也才能把同一个文件切成三段用。
+  const VOICE_DIR = 'm4a/';
+  const voiceUrls = {};
+  const voiceEls = {};
+  let voiceActive = null;
+  let voiceSeq = 0;
+  let voiceCutter = null;
+  let voicePending = null;
+
+  async function loadVoiceUrl(file) {
+    if (voiceUrls[file]) return voiceUrls[file];
+    const res = await fetch(VOICE_DIR + encodeURIComponent(file));
+    if (!res.ok) throw new Error('voice ' + res.status + ' ' + file);
+    voiceUrls[file] = URL.createObjectURL(await res.blob());
+    return voiceUrls[file];
+  }
+
+  function voiceVolume() {
+    if (muted) return 0;
+    return Math.max(0, Math.min(1, sfxVol));
+  }
+
+  const Voice = {
+    /**
+     * cue: 文件名，或 { file, start, end } 指定片段；end 省略表示播到结尾。
+     * 同一时刻只允许一条语音，新的会切断旧的。
+     */
+    async play(cue) {
+      Voice.stop();
+      if (!cue) return;
+      const file = typeof cue === 'string' ? cue : cue.file;
+      if (!file) return;
+      const start = (typeof cue === 'object' && cue.start) || 0;
+      const end = (typeof cue === 'object' && cue.end) || 0;
+      if (muted || sfxVol <= 0) return;
+
+      const seq = ++voiceSeq;
+      let el = voiceEls[file];
+      if (!el) {
+        try {
+          el = new Audio(await loadVoiceUrl(file));
+          voiceEls[file] = el;
+        } catch (e) {
+          console.warn('[voice] 加载失败：' + file, e);
+          return;
+        }
+        if (seq !== voiceSeq) return;
+      }
+
+      // 片段起点要在元数据就绪之后再跳，否则 currentTime 会被忽略
+      if (start > 0 && el.readyState < 1) {
+        await new Promise(function (resolve) {
+          const done = function () { el.removeEventListener('loadedmetadata', done); resolve(); };
+          el.addEventListener('loadedmetadata', done);
+          setTimeout(done, 1500);
+        });
+        if (seq !== voiceSeq) return;
+      }
+
+      el.volume = voiceVolume();
+      try { el.currentTime = start; } catch (e) { /* 极端情况下退回从头播 */ }
+      voiceActive = el;
+
+      try {
+        await el.play();
+      } catch (e) {
+        voicePending = cue; // 多半是自动播放被拦，等下一次点击补播
+        return;
+      }
+      if (seq !== voiceSeq) return;
+
+      if (end > 0) {
+        // 片段终点由定时器盯着：<audio> 的 timeupdate 只有 4Hz，切得太粗会吃掉半句话
+        const cutter = setInterval(function () {
+          if (voiceActive !== el) { clearInterval(cutter); return; }
+          if (el.currentTime >= end - 0.05 || el.ended) {
+            clearInterval(cutter);
+            Voice.stop();
+          }
+        }, 40);
+        voiceCutter = cutter;
+      }
+    },
+
+    stop() {
+      voiceSeq++;
+      voicePending = null;
+      if (voiceCutter) { clearInterval(voiceCutter); voiceCutter = null; }
+      if (voiceActive) { try { voiceActive.pause(); } catch (e) { } }
+      voiceActive = null;
+    },
+
+    // 自动播放被浏览器拦下时，由下一次用户交互补上
+    retryPending() {
+      if (!voicePending) return;
+      const cue = voicePending;
+      voicePending = null;
+      Voice.play(cue);
+    }
+  };
+
   const Sound = {
-    unlock() { ensureCtx(); startBgm(); },
+    unlock() { ensureCtx(); startBgm(); Voice.retryPending(); },
     setSfxVol(v) { sfxVol = v; },
     setBgmVol(v) { bgmVol = v; },
-    setMuted(m) { muted = m; },
+    setMuted(m) { muted = m; if (m) Voice.stop(); },
     isMuted() { return muted; },
     resetCombo() { comboStep = 0; },
 
@@ -118,10 +221,13 @@
       tone(784, 0.22, 'triangle', 0.17, 1046, 0.14);
     },
     burnCard() { noise(0.32, 0.18, 0, 600); tone(180, 0.3, 'sawtooth', 0.14, 60); },
+    /* 场景切换：气声 + 上滑正弦，配合"擦除"横扫 */
+    wipe() { noise(0.35, 0.11, 0, 1200); tone(150, 0.42, 'sine', 0.07, 460, 0.04); },
     buy() { tone(660, 0.08, 'sine', 0.14); tone(880, 0.12, 'sine', 0.14, 0, 0.07); },
     win() { [523, 659, 784, 1046].forEach((n, i) => tone(n, 0.32, 'triangle', 0.16, 0, i * 0.11)); },
     lose() { [392, 349, 311, 233].forEach((n, i) => tone(n, 0.35, 'sawtooth', 0.14, 0, i * 0.14)); }
   };
 
   global.Sound = Sound;
+  global.Voice = Voice;
 })(window);

@@ -699,3 +699,71 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
   .talent-card { min-height: 120px; }
   .core-decision-grid { grid-template-columns: 1fr; }
 }
+
+/* ============================================================
+   v2.5 场景过渡：擦除 (Wipe) + 淡入淡出 (Fade)
+   三道横向色带自左向右错位扫入 → 叠满全屏 → 再向右扫出。
+   扫入/扫出的同时旧画面淡出、新画面淡入，即 PPT 那种
+   "擦除 + 淡入淡出" 的复合观感。
+   时长常量在 app.js 的 TRANS_* 里，改那里即可，两边必须一致。
+   ============================================================ */
+#scene-transition {
+  position: fixed; inset: 0; z-index: 85;
+  pointer-events: none; overflow: hidden;
+}
+/* 过渡期间吞掉所有点击，避免连点穿透到界面 */
+#scene-transition.busy { pointer-events: auto; }
+
+.wipe-band {
+  position: absolute; left: 0; width: 100%;
+  transform: translateX(-100%);
+  transition: transform 350ms cubic-bezier(0.45, 0.03, 0.22, 1);
+  will-change: transform;
+  /* 右缘即「擦」的前锋：一道金色辉光 */
+  border-right: 2px solid rgba(255, 230, 168, 0.55);
+  box-shadow: 0 0 26px rgba(0, 0, 0, 0.9), 6px 0 26px rgba(232, 188, 104, 0.35);
+  background:
+    repeating-linear-gradient(114deg, rgba(255, 255, 255, 0.028) 0 4px, transparent 4px 16px),
+    linear-gradient(90deg, #05070d 0%, #0b1120 62%, #131b2e 100%);
+}
+/* 上/中/下三段各占 1/3，末段多 1px 用来吃掉接缝 */
+.wipe-band.b1 { top: 0;               height: calc(100% / 3 + 1px); }
+.wipe-band.b2 { top: calc(100% / 3);  height: calc(100% / 3 + 1px);
+  background:
+    repeating-linear-gradient(114deg, rgba(255, 255, 255, 0.032) 0 4px, transparent 4px 16px),
+    linear-gradient(90deg, #06080f 0%, #0d1425 62%, #182238 100%);
+}
+.wipe-band.b3 { top: calc(200% / 3);  height: calc(100% / 3 + 1px);
+  background:
+    repeating-linear-gradient(114deg, rgba(255, 255, 255, 0.036) 0 4px, transparent 4px 16px),
+    linear-gradient(90deg, #070a12 0%, #0f1728 62%, #1d2842 100%);
+}
+/* 擦除完成：色带停在原位，三段拼满整屏 */
+#scene-transition.covered .wipe-band { transform: translateX(0); }
+/* 擦除退场：色带继续向右扫出屏幕 */
+#scene-transition.passing .wipe-band { transform: translateX(100%); }
+
+#wipe-label {
+  position: absolute; left: 50%; top: 50%;
+  transform: translate(-50%, -50%) scale(0.94);
+  opacity: 0;
+  transition: opacity 188ms ease, transform 275ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  color: var(--gold-bright); font-size: 21px; font-weight: 900; letter-spacing: 7px;
+  text-shadow: 0 0 26px rgba(232, 188, 104, 0.6), 0 2px 12px rgba(0, 0, 0, 0.9);
+  white-space: nowrap; text-align: center;
+}
+#wipe-label.on { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+/* 文案下沿的金色细线，擦入即展、擦离即收 */
+#wipe-label::after {
+  content: ''; display: block; height: 1px; margin: 12px auto 0; width: 100%;
+  transform: scaleX(0); transform-origin: center;
+  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+  transition: transform 375ms ease;
+}
+#wipe-label.on::after { transform: scaleX(1); }
+
+/* 画面淡出 / 淡入（与色带横扫叠加） */
+@keyframes sceneFadeOut { to { opacity: 0; } }
+@keyframes sceneFadeIn { from { opacity: 0; } to { opacity: 1; } }
+.screen.scene-leaving { animation: sceneFadeOut 375ms ease-in forwards; pointer-events: none; }
+.screen.scene-entering { animation: sceneFadeIn 450ms ease-out both; }

@@ -20,6 +20,15 @@ foreach ($af in Get-ChildItem -Path $webAssets -File) {
     $dst = Join-Path $releaseAssets $af.Name
     [IO.File]::WriteAllBytes($dst, [IO.File]::ReadAllBytes($af.FullName))
 }
+# 序章语音（m4a）整目录同步：漏拷的话游戏里就是静音
+$webM4a = Join-Path $root 'DesktopApp\web\m4a'
+$releaseM4a = Join-Path $releaseWeb 'm4a'
+if (Test-Path $webM4a) {
+    New-Item -ItemType Directory -Force -Path $releaseM4a | Out-Null
+    foreach ($vf in Get-ChildItem -Path $webM4a -File) {
+        [IO.File]::WriteAllBytes((Join-Path $releaseM4a $vf.Name), [IO.File]::ReadAllBytes($vf.FullName))
+    }
+}
 
 # 2. Copy official Microsoft WebView2 redistributable DLLs into Release\
 foreach ($dll in @('Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll')) {
@@ -38,6 +47,11 @@ $outExe = Join-Path $releaseDir 'ElementCorridorV2.exe'
 $wvCore = Join-Path $libDir 'Microsoft.Web.WebView2.Core.dll'
 $wvWinForms = Join-Path $libDir 'Microsoft.Web.WebView2.WinForms.dll'
 
+# 程序图标：/win32icon 决定资源管理器里 exe 的图标，
+# /resource 把同一份 ico 嵌进去，供窗口在运行时设 Form.Icon（任务栏/标题栏）
+$appIcon = Join-Path $root 'DesktopApp\app.ico'
+if (-not (Test-Path $appIcon)) { throw "Missing app icon: $appIcon" }
+
 $sources = @()
 $sources += $domainFiles
 $sources += $hostFile
@@ -48,6 +62,8 @@ $sources += $hostFile
     /r:System.Drawing.dll `
     "/r:$wvCore" `
     "/r:$wvWinForms" `
+    "/win32icon:$appIcon" `
+    "/resource:$appIcon,app.ico" `
     "/out:$outExe" $sources
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
