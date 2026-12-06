@@ -53,6 +53,23 @@ namespace ElementCorridor.Domain
 
             float dmg = rawDamage;
 
+            // v2.4: elemental damage bonuses (Rainbow Gem + element cores)
+            if (element != ElementType.None)
+            {
+                if (state.Player.ElementBonusPct > 0)
+                    dmg *= 1f + state.Player.ElementBonusPct / 100f;
+                if (element == ElementType.Fire && state.Player.FireBonusPct > 0)
+                    dmg *= 1f + state.Player.FireBonusPct / 100f;
+                if ((element == ElementType.Ice || element == ElementType.Poison) && state.Player.IceBonusPct > 0)
+                    dmg *= 1f + state.Player.IceBonusPct / 100f;
+                if (element == ElementType.Thunder && state.Player.ThunderBonusPct > 0)
+                    dmg *= 1f + state.Player.ThunderBonusPct / 100f;
+            }
+
+            // v2.4: replace/melt counter may stack a reaction damage percentage
+            if (sourceTag == "chemistry" && state.Player.ReactionBonusPct > 0)
+                dmg *= 1f + state.Player.ReactionBonusPct / 100f;
+
             // Player temp damage mult applies to direct card hits
             if (isDirectCardHit && state.Player.TempDamageMult > 0f)
                 dmg *= (1f + state.Player.TempDamageMult);

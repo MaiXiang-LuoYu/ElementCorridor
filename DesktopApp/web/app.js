@@ -49,6 +49,7 @@
     '第 1 幕 · 火之回廊', '第 2 幕 · 水之回廊', '第 3 幕 · 雷之回廊',
     '第 4 幕 · 风之回廊', '第 5 幕 · 岩之回廊', '第 6 幕 · 暗之回廊'
   ];
+  const CORRIDOR_NAMES = ['火之回廊', '水之回廊', '雷之回廊', '风之回廊', '岩之回廊', '暗之回廊'];
 
   let state = null;
   let selectedStaffId = 'staff_cinder_scepter';
@@ -194,15 +195,52 @@
     else if (scr === 'Event') renderEvent();
     else if (scr === 'LayerTransition') renderLayerTransition();
     else if (scr === 'RunEnd') renderEnd();
+    renderCoreDecision();
+    renderAchievementToast();
+  }
+
+  function renderCoreDecision() {
+    const box = document.getElementById('modal-core-decision');
+    const decision = state.run.pendingCoreDecision;
+    box.classList.toggle('hidden', !decision);
+    if (!decision) return;
+
+    const offered = state.catalog.cores[decision.offeredCoreId] || { name: decision.offeredCoreId, desc: '' };
+    document.getElementById('core-decision-offer').innerHTML =
+      `<div class="core-offer-card"><b>新核心 · ${offered.name}</b><p>${offered.desc}</p></div>` +
+      `<div class="core-bonus-note">当前反应伤害加成：+${state.run.reactionBonusPct || 0}%</div>`;
+
+    const list = document.getElementById('core-decision-list');
+    list.innerHTML = '';
+    (state.run.cores || []).forEach((cid, idx) => {
+      const def = state.catalog.cores[cid] || { name: cid, desc: '' };
+      const btn = document.createElement('button');
+      btn.className = 'core-replace-btn';
+      btn.innerHTML = `<b>${def.name}</b><small>${def.desc}</small><span>替换此核心</span>`;
+      btn.onclick = async () => {
+        Sound.echo();
+        state = await api('/api/core/decide', { replaceIndex: idx, melt: false });
+        showToast(`已替换核心，元素反应伤害 +${decision.ReactionBonusPerAction || 10}%`);
+        render();
+      };
+      list.appendChild(btn);
+    });
+
+    document.getElementById('btn-core-melt').onclick = async () => {
+      Sound.burnCard();
+      state = await api('/api/core/decide', { replaceIndex: -1, melt: true });
+      showToast(`核心已熔炼，元素反应伤害 +${decision.ReactionBonusPerAction || 10}%`);
+      render();
+    };
   }
 
   function renderTopbar() {
     const r = state.run;
     const hp = r.screen === 'Battle' && state.battle ? state.battle.player.hp : r.hp;
     const maxHp = r.screen === 'Battle' && state.battle ? state.battle.player.maxHp : r.maxHp;
-    document.getElementById('tb-act').textContent = r.isPrologue ? '序章 · 织廊者苏醒' : `第 ${r.layer || 1} 层 · ${ACT_NAMES[r.actIndex] || ''}`;
-    document.getElementById('tb-step').textContent = r.isPrologue ? '实战教学' : (r.stepIndex >= 4 ? '守关领主战' : `步骤 ${r.stepIndex + 1}/5`);
-    document.getElementById('tb-layer').textContent = `第 ${r.layer || 1}/6 层`;
+    document.getElementById('tb-act').textContent = r.isPrologue
+      ? '序章 · 元素试炼'
+      : `第 ${r.layer || 1} 层 · 第 ${(r.actIndex || 0) + 1} 幕 · ${CORRIDOR_NAMES[r.actIndex] || ''}`;
     document.getElementById('tb-hp').textContent = `生命 ${hp}/${maxHp}`;
     document.getElementById('tb-coins').textContent = `晶币 ${r.coins}`;
     document.getElementById('tb-ash').textContent = `余烬 ${state.meta.Ash}`;
@@ -227,7 +265,8 @@
     document.getElementById('menu-wins').textContent = m.TotalWins;
     document.getElementById('menu-runs').textContent = m.TotalRunsPlayed;
     document.getElementById('menu-best-layer').textContent = m.BestLayerReached || 0;
-    document.getElementById('menu-core-chip').style.display = m.CorridorCoreObtained ? '' : 'none';
+    document.getElementById('menu-core-chip').style.display = (m.RainbowGemObtained || m.CorridorCoreObtained) ? '' : 'none';
+    document.getElementById('btn-continue-run').classList.toggle('hidden', !state.hasSaved);
     document.getElementById('menu-mem-count').textContent = (m.UnlockedMemories || []).length;
 
     const grid = document.getElementById('staff-grid');
@@ -823,22 +862,17 @@
     if (!rw) return;
     const lootRow = document.getElementById('reward-loot-row');
     lootRow.innerHTML = '';
-    const coinBtn = document.createElement('button');
-    coinBtn.className = 'loot-btn' + (rw.CoinsClaimed ? ' claimed' : '');
-    coinBtn.textContent = rw.CoinsClaimed ? `已领取 ${rw.CoinsGained} 晶币` : `领取 ${rw.CoinsGained} 晶币`;
-    coinBtn.disabled = rw.CoinsClaimed;
-    coinBtn.onclick = async () => { Sound.buy(); state = await api('/api/reward/coins', {}); render(); };
-    lootRow.appendChild(coinBtn);
-
+    const coinChip = document.createElement('span');
+    coinChip.className = 'loot-chip';
+    coinChip.textContent = `自动入账 · ${rw.CoinsGained} 晶币`;
+    lootRow.appendChild(coinChip);
     if (rw.CoreRewardId) {
       const cd = state.catalog.cores[rw.CoreRewardId];
-      const coreBtn = document.createElement('button');
-      coreBtn.className = 'loot-btn' + (rw.CoreClaimed ? ' claimed' : '');
-      coreBtn.textContent = rw.CoreClaimed ? `已装配 ${cd.name}` : `领取回廊核心：${cd.name}`;
-      coreBtn.disabled = rw.CoreClaimed;
-      bindTooltip(coreBtn, '回廊核心 · ' + cd.name, cd.desc);
-      coreBtn.onclick = async () => { Sound.echo(); state = await api('/api/reward/core', {}); render(); };
-      lootRow.appendChild(coreBtn);
+      const coreChip = document.createElement('span');
+      coreChip.className = 'loot-chip pill-gold';
+      coreChip.textContent = `已自动装配 · ${cd.name}`;
+      bindTooltip(coreChip, '回廊核心 · ' + cd.name, cd.desc);
+      lootRow.appendChild(coreChip);
     }
 
     const row = document.getElementById('reward-cards');
@@ -1023,7 +1057,7 @@
     const r = state.run;
     document.getElementById('end-title').textContent = r.victory ? '终焉之门开启' : '余烬重燃';
     document.getElementById('end-sub').textContent = `第 ${r.layer || 1}/6 层 · 种子 ${r.seed} · 获得局外余烬 +${r.ashEarned}（总计 ${state.meta.Ash}）`;
-    document.getElementById('end-core').classList.toggle('hidden', !(r.victory && state.meta.CorridorCoreObtained));
+    document.getElementById('end-core').classList.toggle('hidden', !(r.victory && (state.meta.RainbowGemObtained || state.meta.CorridorCoreObtained)));
     const defeatHint = document.getElementById('end-defeat-hint');
     defeatHint.classList.toggle('hidden', !!r.victory);
     if (!r.victory) {
@@ -1082,6 +1116,31 @@
       list.appendChild(item);
     });
     openModal('modal-memories');
+  }
+
+  function openAchievementsModal() {
+    const list = document.getElementById('achievements-list');
+    list.innerHTML = '';
+    const unlocked = state.meta.AchievementIds || [];
+    (state.catalog.achievements || []).forEach(a => {
+      const has = unlocked.includes(a.Id);
+      const item = document.createElement('div');
+      item.className = 'memory-item' + (has ? '' : ' locked');
+      item.innerHTML = `<h4>${has ? '◆ ' + a.Name : '未解锁的印记'}</h4><p>${has ? a.Desc : '继续前进，让旅途替你写下名字。'}</p>`;
+      list.appendChild(item);
+    });
+    openModal('modal-achievements');
+  }
+
+  let achievementToastShown = null;
+  function renderAchievementToast() {
+    const id = state.meta.PendingAchievementId;
+    if (!id || achievementToastShown === id) return;
+    const def = (state.catalog.achievements || []).find(a => a.Id === id);
+    if (!def) return;
+    achievementToastShown = id;
+    showToast(`成就解锁 · ${def.Name}`);
+    api('/api/achievement/ack', {}).then(res => { if (res && res.ok) state = res; });
   }
 
   function openDeckModal(mode, title, cardsList) {
@@ -1246,7 +1305,15 @@
     document.getElementById('btn-replay-prologue').onclick = () => { Sound.unlock(); Sound.click(); startPrologueCurtain(); };
     document.getElementById('btn-open-memories').onclick = () => { Sound.unlock(); Sound.click(); openMemoriesModal(); };
     document.getElementById('btn-close-memories').onclick = () => { Sound.click(); closeTopModal(); };
+    document.getElementById('btn-open-achievements').onclick = () => { Sound.unlock(); Sound.click(); openAchievementsModal(); };
+    document.getElementById('btn-close-achievements').onclick = () => { Sound.click(); closeTopModal(); };
 
+    document.getElementById('btn-continue-run').onclick = async () => {
+      Sound.unlock(); Sound.echo();
+      const res = await api('/api/run/continue', {});
+      if (!res.ok) { showToast(res.message || res.error); return; }
+      state = res; render();
+    };
     document.getElementById('btn-start-run').onclick = async () => {
       Sound.unlock(); Sound.echo();
       const seedStr = document.getElementById('seed-input').value.trim();

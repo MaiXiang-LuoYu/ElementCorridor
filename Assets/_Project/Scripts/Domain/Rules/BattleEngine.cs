@@ -32,6 +32,15 @@ namespace ElementCorridor.Domain
             get { return _canUndo && _undoSnapshot != null && _state != null && _state.Phase == BattlePhase.PlayerTurn; }
         }
 
+        public void RestoreState(BattleState state, uint rngState)
+        {
+            _undoSnapshot = null;
+            _canUndo = false;
+            _state = state;
+            if (_state != null)
+                _state.Rng = new SeededRng(rngState);
+        }
+
         public BattleEngine(IGameCatalog catalog)
         {
             _catalog = catalog;
@@ -53,7 +62,9 @@ namespace ElementCorridor.Domain
             IList<string> ownedCoreIds,
             uint seed,
             int layerIndex = 1,
-            IList<string> talentIds = null)
+            IList<string> talentIds = null,
+            int reactionBonusPct = 0,
+            int elementalBonusPct = 0)
         {
             var events = new List<IBattleEvent>();
             _undoSnapshot = null;
@@ -77,6 +88,24 @@ namespace ElementCorridor.Domain
             _state.Player.BaseDrawPerTurn = staff.StartingDraw;
             if (ownedCoreIds != null)
                 _state.Player.OwnedCoreIds.AddRange(ownedCoreIds);
+
+            // v2.4: permanent / run-scoped damage bonuses are resolved into battle state
+            _state.Player.ReactionBonusPct = reactionBonusPct;
+            _state.Player.ElementBonusPct = elementalBonusPct;
+            if (_state.Player.HasCore("core_ember_lens")) _state.Player.FireBonusPct += 25;
+            if (_state.Player.HasCore("core_glacier_sigil")) _state.Player.IceBonusPct += 25;
+            if (_state.Player.HasCore("core_storm_anchor")) _state.Player.ThunderBonusPct += 25;
+            if (_state.Player.HasCore("core_gilded_die")) _state.Player.ElementBonusPct += 5;
+            if (_state.Player.HasCore("core_mirror_shard")) _state.Player.ReflectDamage = 14;
+            if (_state.Player.HasCore("core_timekeeper")) _state.Player.LowHandDraw = true;
+
+            // Core: Verdant Vial heals at combat start
+            if (_state.Player.HasCore("core_verdant_vial") && _state.Player.Hp < _state.Player.MaxHp)
+            {
+                int before = _state.Player.Hp;
+                _state.Player.Hp = Math.Min(_state.Player.MaxHp, _state.Player.Hp + 18);
+                events.Add(new PlayerHealedEvent { Amount = 18, ActualHealed = _state.Player.Hp - before, NewHp = _state.Player.Hp });
+            }
 
             // Core: Starflow Gear raises AP cap for the whole battle
             if (_state.Player.HasCore("core_starflow_gear"))
@@ -1072,6 +1101,24 @@ namespace ElementCorridor.Domain
                 WardBroken = wardBroken
             });
 
+            // Core: Mirror Shard reflects the first HP-damaging hit of each battle
+            if (hpLost > 0 && _state.Player.Hp > 0 && _state.Player.ReflectDamage > 0 && !_state.Player.ReflectUsed)
+            {
+                EnemyInstance reflected = _state.FindEnemy(sourceEnemyId);
+                if (reflected != null && reflected.IsAlive)
+                {
+                    _state.Player.ReflectUsed = true;
+                    bool ignored;
+                    _chemistry.ApplyDamage(_state, reflected, _state.Player.ReflectDamage, ElementType.None,
+                        false, true, "core_reflect", events, out ignored);
+                    if (_state.AllEnemiesDead())
+                    {
+                        _state.Phase = BattlePhase.Victory;
+                        events.Add(new BattleEndedEvent { Victory = true, TurnsTaken = _state.Turn, RemainingPlayerHp = _state.Player.Hp });
+                    }
+                }
+            }
+
             // Elemental Ward Counter-Effects (only if player survived!)
             if (_state.Player.Hp > 0 && absorbed > 0)
             {
@@ -1174,6 +1221,10 @@ namespace ElementCorridor.Domain
             _state.Player.ExtraDrawNextTurn = 0;
             _state.Player.DrawPenaltyNextTurn = 0;
             DrawCardsToHand(drawCount, events);
+
+            // Core: Timekeeper provides a safety draw on low-hand turns
+            if (_state.Player.LowHandDraw && _state.Deck.Hand.Count < 4)
+                DrawCardsToHand(1, events);
         }
 
         private void DrawCardsToHand(int count, List<IBattleEvent> events)

@@ -10,6 +10,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Web.Script.Serialization;
 using ElementCorridor.Domain;
 using ElementCorridor.Tests;
 
@@ -43,8 +44,11 @@ namespace ElementCorridor.Tools
             // 2b. Real (non-dev-skip) boss victory must enter layer transition
             VerifyRealBossVictoryEntersLayerTransition();
 
-            // 2c. Seven-core pool, AP/reaction core effects, and layer-rest card melting
+            // 2c. Fourteen-core pool, AP/reaction effects, and layer-rest card melting
             VerifyCorePoolAndCampBurn();
+
+            // 2d. All event branches, achievement catalog, and one-time rainbow gem
+            VerifyEventsAndAchievements();
 
             // 3. Monte Carlo 6-Act Balance Simulation (300 runs x 4 Staffs = 1,200 full runs)
             RunMonteCarloSimulation(300);
@@ -125,10 +129,11 @@ namespace ElementCorridor.Tools
             }
 
             if (!session.Run.Victory) throw new Exception("Final victory flag not set");
-            if (!meta.CorridorCoreObtained) throw new Exception("Corridor Core relic not granted");
+            if (!meta.RainbowGemObtained) throw new Exception("Rainbow gem not granted after layer 6");
+            if (!meta.CorridorCoreObtained) throw new Exception("Legacy core flag not granted");
             if (meta.BestLayerReached != 6) throw new Exception("BestLayerReached mismatch: " + meta.BestLayerReached);
             if (session.Run.TalentIds.Count != 5) throw new Exception("Expected 5 talents, got " + session.Run.TalentIds.Count);
-            Console.WriteLine("  [OK] 6-layer loop, 5 talent drafts, layer rest, Corridor Core granted\n");
+            Console.WriteLine("  [OK] 6-layer loop, 5 talent drafts, layer rest, Rainbow Gem granted\n");
         }
 
         // Regression: a genuine in-battle kill of the act-6 boss must open the
@@ -201,7 +206,9 @@ namespace ElementCorridor.Tools
             string[] expectedCores = new[]
             {
                 "core_tuning_fork", "core_reversal_hourglass", "core_ash_furnace",
-                "core_twin_crystal", "core_frost_fire", "core_resonant_prism", "core_starflow_gear"
+                "core_twin_crystal", "core_frost_fire", "core_resonant_prism", "core_starflow_gear",
+                "core_ember_lens", "core_glacier_sigil", "core_storm_anchor", "core_verdant_vial",
+                "core_gilded_die", "core_mirror_shard", "core_timekeeper"
             };
             for (int i = 0; i < expectedCores.Length; i++)
                 if (catalog.GetCore(expectedCores[i]) == null)
@@ -259,7 +266,130 @@ namespace ElementCorridor.Tools
             if (runSession.Run.Screen != RunScreen.LayerTransition)
                 throw new Exception("Camp burn did not return to LayerTransition");
 
-            Console.WriteLine("  [OK] 7 cores, AP/reaction effects, and layer-rest card melting\n");
+            // v2.4: owned-core cap and overflow replace/melt reaction bonus
+            var capSession = new RunSession(catalog, new RunMetaState());
+            string capErr;
+            if (!capSession.StartNewRun("staff_cinder_scepter", 4244u, out capErr))
+                throw new Exception("StartNewRun failed for core cap test: " + capErr);
+            for (int i = 0; i < 6; i++) capSession.Run.OwnedCoreIds.Add(expectedCores[i]);
+            capSession.Run.PendingCoreDecision = new CoreDecisionState { OfferedCoreId = "core_ember_lens" };
+            if (!capSession.DecidePendingCore(2, false))
+                throw new Exception("Core replace decision failed");
+            if (!capSession.Run.OwnedCoreIds.Contains("core_ember_lens") || capSession.Run.OwnedCoreIds.Count != 6)
+                throw new Exception("Core replace did not maintain 6 owned cores");
+            if (capSession.Run.ReactionBonusPct != 10)
+                throw new Exception("Core replace did not grant +10% reaction bonus");
+            if (!capSession.Meta.AchievementIds.Contains("ach_melt"))
+                throw new Exception("Core replace did not unlock achievement");
+            capSession.Run.PendingCoreDecision = new CoreDecisionState { OfferedCoreId = "core_storm_anchor" };
+            if (!capSession.DecidePendingCore(-1, true) || capSession.Run.ReactionBonusPct != 20)
+                throw new Exception("Core melt did not stack +10% reaction bonus");
+
+            Console.WriteLine("  [OK] 14 cores, 6-core cap, replace/melt stacking, AP/reaction effects, and layer-rest card melting\n");
+
+            // v2.4: active-run snapshot round trip (battlefield resume)
+            var saveSession = new RunSession(catalog, new RunMetaState());
+            string saveErr;
+            if (!saveSession.StartNewRun("staff_cinder_scepter", 4245u, out saveErr))
+                throw new Exception("StartNewRun failed for save test: " + saveErr);
+            int battleDoor = -1;
+            for (int i = 0; i < saveSession.Run.CurrentDoors.Count; i++)
+                if (saveSession.Run.CurrentDoors[i].Kind == NodeKind.Battle) { battleDoor = i; break; }
+            if (battleDoor < 0) throw new Exception("No battle door generated for save test");
+            if (!saveSession.EnterDoor(battleDoor, out saveErr))
+                throw new Exception("EnterDoor failed for save test: " + saveErr);
+            RunSnapshot snapshot = saveSession.CaptureSnapshot();
+            if (snapshot == null || snapshot.Battle == null)
+                throw new Exception("CaptureSnapshot did not include battlefield state");
+            var js = new JavaScriptSerializer { MaxJsonLength = 8 * 1024 * 1024 };
+            RunSnapshot jsonSnapshot;
+            try
+            {
+                jsonSnapshot = js.Deserialize<RunSnapshot>(js.Serialize(snapshot));
+            }
+            catch (Exception jsonEx)
+            {
+                Console.WriteLine("JSON TEST ERROR: " + jsonEx.GetType().FullName + " :: " + jsonEx.Message);
+                throw;
+            }
+            if (jsonSnapshot == null || jsonSnapshot.Run == null || jsonSnapshot.Battle == null)
+                throw new Exception("Active-run JSON round trip failed");
+            if (jsonSnapshot.Run.Rng == null) jsonSnapshot.Run.Rng = new SeededRng(jsonSnapshot.RunRngState);
+            var restoreSession = new RunSession(catalog, new RunMetaState());
+            if (!restoreSession.RestoreSnapshot(jsonSnapshot))
+                throw new Exception("RestoreSnapshot failed");
+            if (restoreSession.Run.Screen != saveSession.Run.Screen ||
+                restoreSession.Run.PlayerHp != saveSession.Run.PlayerHp ||
+                restoreSession.Run.MasterDeck.Count != saveSession.Run.MasterDeck.Count ||
+                restoreSession.Battle.State.Enemies.Count != saveSession.Battle.State.Enemies.Count ||
+                restoreSession.Battle.State.Rng.State != saveSession.Battle.State.Rng.State)
+                throw new Exception("Restored run state diverged from snapshot");
+            Console.WriteLine("  [OK] Active-run JSON snapshot round trip with battlefield state\n");
+        }
+
+        private static void VerifyEventsAndAchievements()
+        {
+            Console.WriteLine("=== Event Pool & Achievements Verification ===");
+
+            IList<AchievementDefinition> achievements = AchievementCatalog.GetAll();
+            if (achievements == null || achievements.Count == 0 || achievements.Count > 30)
+                throw new Exception("Achievement catalog must contain 1-30 entries");
+            var achIds = new HashSet<string>();
+            for (int i = 0; i < achievements.Count; i++)
+            {
+                AchievementDefinition a = achievements[i];
+                if (a == null || string.IsNullOrEmpty(a.Id) || string.IsNullOrEmpty(a.Name) || string.IsNullOrEmpty(a.Desc))
+                    throw new Exception("Achievement entry incomplete at index " + i);
+                if (!achIds.Add(a.Id)) throw new Exception("Duplicate achievement id: " + a.Id);
+            }
+            if (AchievementCatalog.Get("ach_act6") == null || AchievementCatalog.Get("ach_act6").Name != "回廊的尽头")
+                throw new Exception("Layer-6 achievement name mismatch");
+
+            string[] eventIds = new[]
+            {
+                "evt_arcane_altar", "evt_leyline_mirror", "evt_ember_peddler", "evt_storm_shrine",
+                "evt_gem_surveyor", "evt_reaction_primer", "evt_quiet_spring", "evt_merchant_cart",
+                "evt_duplicate_echo", "evt_forgotten_forge", "evt_leyline_merchant", "evt_starlit_crossroads",
+                "evt_prism_well", "evt_weary_smith"
+            };
+
+            var catalog = new MvpCatalog();
+            var meta = new RunMetaState();
+            var session = new RunSession(catalog, meta);
+            string err;
+            if (!session.StartNewRun("staff_cinder_scepter", 9901u, out err))
+                throw new Exception("StartNewRun failed for event test: " + err);
+
+            for (int i = 0; i < eventIds.Length; i++)
+            {
+                for (int choice = 0; choice < 2; choice++)
+                {
+                    session.Run.Screen = RunScreen.Event;
+                    session.Run.PlayerHp = session.Run.PlayerMaxHp;
+                    session.Run.Coins = 250;
+                    session.Run.PendingCoreDecision = null;
+                    session.Run.CurrentEvent = new ActiveEventState
+                    {
+                        EventId = eventIds[i],
+                        Title = "验证事件",
+                        Body = "验证事件",
+                        Choices = new List<EventChoiceSpec>
+                        {
+                            new EventChoiceSpec { Index = 0, Label = "选项 A" },
+                            new EventChoiceSpec { Index = 1, Label = "选项 B" }
+                        }
+                    };
+                    if (!session.ResolveEventChoice(choice))
+                        throw new Exception("Event branch failed: " + eventIds[i] + " choice " + choice);
+                    if (!session.Run.CurrentEvent.Resolved || string.IsNullOrEmpty(session.Run.CurrentEvent.OutcomeText))
+                        throw new Exception("Event branch left no outcome: " + eventIds[i] + " choice " + choice);
+                }
+            }
+            if (!meta.AchievementIds.Contains("ach_event"))
+                throw new Exception("Event completion achievement not unlocked");
+
+            Console.WriteLine(string.Format("  [OK] {0} achievements (<=30) and all {1} event branches resolve with outcomes\n",
+                achievements.Count, eventIds.Length));
         }
 
         private static void RunMonteCarloSimulation(int runsPerStaff)
@@ -295,6 +425,7 @@ namespace ElementCorridor.Tools
                     int hp = staff.StartingMaxHp;
                     int maxHp = staff.StartingMaxHp;
                     var cores = new List<string>();
+                    int reactionBonus = 0;
                     int actsCleared = 0;
                     int totalTurns = 0;
                     int chemCount = 0;
@@ -307,7 +438,7 @@ namespace ElementCorridor.Tools
                         for (int ei = 0; ei < encounters.Count && alive; ei++)
                         {
                             var engine = new BattleEngine(catalog);
-                            engine.StartBattle(encounters[ei], staff, deck, hp, maxHp, cores, seed + (uint)(act * 100 + ei), 1, null);
+                            engine.StartBattle(encounters[ei], staff, deck, hp, maxHp, cores, seed + (uint)(act * 100 + ei), 1, null, reactionBonus, 0);
 
                             int guard = 0;
                             while (engine.State.Phase == BattlePhase.PlayerTurn && guard < 60)
@@ -332,13 +463,18 @@ namespace ElementCorridor.Tools
                                 if (encounters[ei].IsElite)
                                 {
                                     // Elite drops 1 Corridor Core + Campfire before boss heals 45% HP & upgrades 2 cards
-                                    string[] allCores = new[]
+                                    var allCores = catalog.GetAllCores();
+                                    var dropDef = allCores[runRng.Range(0, allCores.Count)];
+                                    string drop = dropDef.Id;
+                                    if (!cores.Contains(drop))
                                     {
-                                        "core_tuning_fork", "core_reversal_hourglass", "core_ash_furnace",
-                                        "core_twin_crystal", "core_frost_fire", "core_resonant_prism", "core_starflow_gear"
-                                    };
-                                    string drop = allCores[runRng.Range(0, allCores.Length)];
-                                    if (!cores.Contains(drop)) cores.Add(drop);
+                                        if (cores.Count < 6) cores.Add(drop);
+                                        else
+                                        {
+                                            cores[runRng.Range(0, cores.Count)] = drop;
+                                            reactionBonus += 10;
+                                        }
+                                    }
                                     hp = Math.Min(maxHp, hp + (int)(maxHp * 0.45f));
                                     for (int u = 0; u < 2 && deck.Count > 0; u++)
                                         deck[runRng.Range(0, deck.Count)].Upgraded = true;

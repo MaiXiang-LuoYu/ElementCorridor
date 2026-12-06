@@ -48,6 +48,11 @@ namespace ElementCorridor.Domain
             return id != null && _cores.TryGetValue(id, out d) ? d : null;
         }
 
+        public IList<CorridorCoreDefinition> GetAllCores()
+        {
+            return new List<CorridorCoreDefinition>(_cores.Values);
+        }
+
         public IList<StaffDefinition> GetAllStaffs()
         {
             return new List<StaffDefinition>(_staffs.Values);
@@ -779,6 +784,55 @@ namespace ElementCorridor.Domain
                 DisplayName = "星轨枢纽",
                 Description = "AP 上限 +1；每回合开始时获得 3 点护幕。",
                 CoinPrice = 160
+            };
+            _cores["core_ember_lens"] = new CorridorCoreDefinition
+            {
+                Id = "core_ember_lens",
+                DisplayName = "焰心透镜",
+                Description = "所有火焰元素伤害 +25%。",
+                CoinPrice = 145
+            };
+            _cores["core_glacier_sigil"] = new CorridorCoreDefinition
+            {
+                Id = "core_glacier_sigil",
+                DisplayName = "霜痕徽记",
+                Description = "所有冰系元素伤害 +25%。",
+                CoinPrice = 145
+            };
+            _cores["core_storm_anchor"] = new CorridorCoreDefinition
+            {
+                Id = "core_storm_anchor",
+                DisplayName = "雷暴锚",
+                Description = "所有雷系元素伤害 +25%。",
+                CoinPrice = 150
+            };
+            _cores["core_verdant_vial"] = new CorridorCoreDefinition
+            {
+                Id = "core_verdant_vial",
+                DisplayName = "翠芽药剂",
+                Description = "每场战斗开始时回复 18 点生命。",
+                CoinPrice = 140
+            };
+            _cores["core_gilded_die"] = new CorridorCoreDefinition
+            {
+                Id = "core_gilded_die",
+                DisplayName = "鎏金骰",
+                Description = "战斗获得的晶币 +25%，元素伤害 +5%。",
+                CoinPrice = 155
+            };
+            _cores["core_mirror_shard"] = new CorridorCoreDefinition
+            {
+                Id = "core_mirror_shard",
+                DisplayName = "镜面碎片",
+                Description = "每场战斗首次受到伤害时，反弹 14 点伤害。",
+                CoinPrice = 150
+            };
+            _cores["core_timekeeper"] = new CorridorCoreDefinition
+            {
+                Id = "core_timekeeper",
+                DisplayName = "刻漏齿轮",
+                Description = "每回合开始时，若手牌少于 4 张则额外抽 1 张。",
+                CoinPrice = 165
             };
         }
 

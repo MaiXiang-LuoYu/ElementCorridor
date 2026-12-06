@@ -30,6 +30,40 @@ namespace ElementCorridor.Domain
         public RunMetaState Meta { get { return _meta; } }
         public RunState Run { get { return _run; } }
 
+        public bool HasResumableRun
+        {
+            get { return _run != null && _run.Screen != RunScreen.MainMenu && _run.Screen != RunScreen.RunEnd; }
+        }
+
+        public RunSnapshot CaptureSnapshot()
+        {
+            if (!HasResumableRun) return null;
+            SavedBattleState battle = _run.Screen == RunScreen.Battle && _battleEngine.State != null
+                ? _battleEngine.State.ToSaved()
+                : null;
+            return new RunSnapshot
+            {
+                Run = _run.CloneForSave(),
+                Battle = battle,
+                RunRngState = _run.Rng != null ? _run.Rng.State : _run.Seed,
+                BattleRngState = battle != null && _battleEngine.State != null && _battleEngine.State.Rng != null
+                    ? _battleEngine.State.Rng.State
+                    : 0u,
+                NextMasterCardId = _nextMasterCardId
+            };
+        }
+
+        public bool RestoreSnapshot(RunSnapshot snapshot)
+        {
+            if (snapshot == null || snapshot.Run == null) return false;
+            _run = snapshot.Run;
+            _run.Rng = new SeededRng(snapshot.RunRngState);
+            _nextMasterCardId = snapshot.NextMasterCardId;
+            if (snapshot.Battle != null)
+                _battleEngine.RestoreState(BattleState.FromSaved(snapshot.Battle, snapshot.BattleRngState), snapshot.BattleRngState);
+            return true;
+        }
+
         public RunSession(MvpCatalog catalog, RunMetaState meta = null)
         {
             _catalog = catalog ?? new MvpCatalog();
@@ -380,7 +414,8 @@ namespace ElementCorridor.Domain
             StaffDefinition staff = _catalog.GetStaff(_run.StaffId);
             uint battleSeed = _run.Rng.State ^ (uint)(_run.LayerIndex * 7919 + _run.ActIndex * 997 + _run.StepIndex * 131 + 17);
             _battleEngine.StartBattle(enc, staff, _run.MasterDeck, _run.PlayerHp, _run.PlayerMaxHp,
-                _run.OwnedCoreIds, battleSeed, _run.LayerIndex, _run.TalentIds);
+                _run.OwnedCoreIds, battleSeed, _run.LayerIndex, _run.TalentIds,
+                _run.ReactionBonusPct, _run.BonusElementPct + (_meta.RainbowGemObtained ? 20 : 0));
             _run.Screen = RunScreen.Battle;
         }
 
@@ -505,6 +540,10 @@ namespace ElementCorridor.Domain
 
             bool isBoss = _run.StepIndex >= 4;
             bool isElite = _run.StepIndex == 2;
+            if (isBoss && _run.ActIndex < 5)
+                UnlockAchievement("ach_act" + (_run.ActIndex + 1));
+            if (_run.ChemistryTriggers >= 30)
+                UnlockAchievement("ach_reaction");
 
             if (isBoss && _run.ActIndex >= 5)
             {
@@ -515,16 +554,24 @@ namespace ElementCorridor.Domain
 
             int coins = isBoss ? 100 : (isElite ? 65 : 35 + _run.ActIndex * 10);
             if (HasTalent("talent_fortune")) coins = (int)Math.Round(coins * 1.30f);
+            if (_run.OwnedCoreIds.Contains("core_gilded_die")) coins = (int)Math.Round(coins * 1.25f);
             var reward = new RewardState
             {
                 CoinsGained = coins,
-                CoinsClaimed = false,
+                CoinsClaimed = true,
                 SkipCoinBonus = 15
             };
+            _run.Coins += coins; // v2.4: non-card rewards are collected automatically
 
             if (isElite || isBoss)
             {
-                reward.CoreRewardId = RollUnownedCore();
+                string coreId = RollUnownedCore();
+                reward.CoreRewardId = coreId;
+                if (!string.IsNullOrEmpty(coreId))
+                {
+                    GrantCore(coreId);
+                    reward.CoreClaimed = true;
+                }
             }
 
             var pool = _catalog.GetRewardPoolCards();
@@ -563,7 +610,10 @@ namespace ElementCorridor.Domain
             if (fullClear)
             {
                 _meta.TotalWins++;
-                _meta.CorridorCoreObtained = true;
+                // v2.4: 灵将 6 枚元素核心融合为彩虹宝石，账号永久生效且只能获取一次
+                _meta.RainbowGemObtained = true;
+                _meta.CorridorCoreObtained = true; // legacy save compatibility
+                UnlockAchievement("ach_rainbow");
             }
         }
 
@@ -574,7 +624,8 @@ namespace ElementCorridor.Domain
         {
             if (_run.LayerIndex >= 6)
             {
-                // 通关第六层：获得终极道具「回廊核心」并结束本局
+                UnlockAchievement("ach_act6");
+                // 通关第六层：灵将六枚元素核心融合为「彩虹宝石」，并送出秘境
                 FinishRun(true, true);
                 return;
             }
@@ -664,7 +715,7 @@ namespace ElementCorridor.Domain
                 else if (tid == "talent_relic")
                 {
                     string cid = RollUnownedCore();
-                    if (!string.IsNullOrEmpty(cid)) _run.OwnedCoreIds.Add(cid);
+                    if (!string.IsNullOrEmpty(cid)) GrantCore(cid);
                 }
             }
 
@@ -711,8 +762,7 @@ namespace ElementCorridor.Domain
         {
             if (_run.Screen != RunScreen.Reward || _run.PendingReward == null || _run.PendingReward.CoreClaimed || string.IsNullOrEmpty(_run.PendingReward.CoreRewardId))
                 return false;
-            if (!_run.OwnedCoreIds.Contains(_run.PendingReward.CoreRewardId))
-                _run.OwnedCoreIds.Add(_run.PendingReward.CoreRewardId);
+            GrantCore(_run.PendingReward.CoreRewardId);
             _run.PendingReward.CoreClaimed = true;
             return true;
         }
@@ -813,8 +863,8 @@ namespace ElementCorridor.Domain
 
             _run.Coins -= offer.Price;
             offer.Sold = true;
-            if (!_run.OwnedCoreIds.Contains(offer.CoreId)) _run.OwnedCoreIds.Add(offer.CoreId);
-            msg = "已装配回廊核心";
+            GrantCore(offer.CoreId);
+            msg = _run.PendingCoreDecision != null ? "核心已满，请选择替换或熔炼" : "已装配回廊核心";
             return true;
         }
 
@@ -942,7 +992,7 @@ namespace ElementCorridor.Domain
 
         private void OpenRandomEvent()
         {
-            int pick = _run.Rng.Range(0, 4);
+            int pick = _run.Rng.Range(0, 14);
             ActiveEventState evt;
             if (pick == 0)
             {
@@ -989,7 +1039,7 @@ namespace ElementCorridor.Domain
                     }
                 };
             }
-            else
+            else if (pick == 3)
             {
                 evt = new ActiveEventState
                 {
@@ -1003,9 +1053,206 @@ namespace ElementCorridor.Domain
                     }
                 };
             }
+            else if (pick == 4)
+            {
+                evt = new ActiveEventState
+                {
+                    EventId = "evt_gem_surveyor",
+                    Title = "宝石勘测者的残卷",
+                    Body = "一卷被风沙磨旧的勘测笔记摊开在石台上，边缘写满关于『感知宝石』的推演。",
+                    Choices = new List<EventChoiceSpec>
+                    {
+                        new EventChoiceSpec { Index = 0, Label = "支付 30 晶币抄录残卷", Hint = "本局元素伤害 +10%", Enabled = _run.Coins >= 30 },
+                        new EventChoiceSpec { Index = 1, Label = "按残卷指引调息", Hint = "回复 12 点生命" },
+                        new EventChoiceSpec { Index = 2, Label = "把残卷卖给收藏家", Hint = "获得 24 晶币" }
+                    }
+                };
+            }
+            else if (pick == 5)
+            {
+                evt = new ActiveEventState
+                {
+                    EventId = "evt_reaction_primer",
+                    Title = "引信走廊",
+                    Body = "整条廊道铺满干燥的引信粉，墙上的元素符号像在等待一次点燃。",
+                    Choices = new List<EventChoiceSpec>
+                    {
+                        new EventChoiceSpec { Index = 0, Label = "点燃引信", Hint = "元素反应伤害 +10%" },
+                        new EventChoiceSpec { Index = 1, Label = "取走一枚引信徽章", Hint = "升级 1 张随机卡牌" },
+                        new EventChoiceSpec { Index = 2, Label = "冒险搜集粉末", Hint = "生命 -8，获得 45 晶币" }
+                    }
+                };
+            }
+            else if (pick == 6)
+            {
+                evt = new ActiveEventState
+                {
+                    EventId = "evt_quiet_spring",
+                    Title = "静泉回响",
+                    Body = "一泓不发声音的泉水嵌在廊壁中，水面映出你尚未走过的路。",
+                    Choices = new List<EventChoiceSpec>
+                    {
+                        new EventChoiceSpec { Index = 0, Label = "掬水而饮", Hint = "回复 30% 最大生命" },
+                        new EventChoiceSpec { Index = 1, Label = "以泉水淬体", Hint = "最大生命 +10 并回复 10" },
+                        new EventChoiceSpec { Index = 2, Label = "投入一枚晶币许愿", Hint = "支付 15 晶币，回复 20 生命", Enabled = _run.Coins >= 15 }
+                    }
+                };
+            }
+            else if (pick == 7)
+            {
+                evt = new ActiveEventState
+                {
+                    EventId = "evt_merchant_cart",
+                    Title = "游商手推车",
+                    Body = "一辆堆满法器与杂货的手推车横在路中，蒙面商人用指节敲了敲柜台。",
+                    Choices = new List<EventChoiceSpec>
+                    {
+                        new EventChoiceSpec { Index = 0, Label = "购买封存核心", Hint = "支付 110 晶币，获得 1 枚随机核心", Enabled = _run.Coins >= 110 },
+                        new EventChoiceSpec { Index = 1, Label = "购买强化卷轴", Hint = "支付 55 晶币，获得 1 张已升级卡牌", Enabled = _run.Coins >= 55 },
+                        new EventChoiceSpec { Index = 2, Label = "卖出最旧的普通牌", Hint = "获得 30 晶币" }
+                    }
+                };
+            }
+            else if (pick == 8)
+            {
+                evt = new ActiveEventState
+                {
+                    EventId = "evt_duplicate_echo",
+                    Title = "复响石碑",
+                    Body = "石碑会把你刚刚说过的话原样念回来，只是每次都多出一道陌生的尾音。",
+                    Choices = new List<EventChoiceSpec>
+                    {
+                        new EventChoiceSpec { Index = 0, Label = "回应尾音", Hint = "获得 1 枚随机回廊核心" },
+                        new EventChoiceSpec { Index = 1, Label = "记录回声", Hint = "获得 1 张随机卡牌" },
+                        new EventChoiceSpec { Index = 2, Label = "用回声换取路费", Hint = "获得 20 晶币" }
+                    }
+                };
+            }
+            else if (pick == 9)
+            {
+                evt = new ActiveEventState
+                {
+                    EventId = "evt_forgotten_forge",
+                    Title = "废弃熔炉",
+                    Body = "炉火早已熄灭，但炉膛里仍有余温，像在等最后一次锻打。",
+                    Choices = new List<EventChoiceSpec>
+                    {
+                        new EventChoiceSpec { Index = 0, Label = "以血为炭重新点火", Hint = "生命 -10，升级 2 张卡牌" },
+                        new EventChoiceSpec { Index = 1, Label = "熔掉最旧的牌", Hint = "移除 1 张牌，最大生命 +6" },
+                        new EventChoiceSpec { Index = 2, Label = "在炉边休息", Hint = "回复 18 点生命" }
+                    }
+                };
+            }
+            else if (pick == 10)
+            {
+                evt = new ActiveEventState
+                {
+                    EventId = "evt_leyline_merchant",
+                    Title = "地脉贩子",
+                    Body = "一个背着虹色管道的商贩声称，他能把你想要的地形直接塞进下一场战斗。",
+                    Choices = new List<EventChoiceSpec>
+                    {
+                        new EventChoiceSpec { Index = 0, Label = "购买雷域地脉", Hint = "支付 20 晶币，下场战斗前廊为雷域", Enabled = _run.Coins >= 20 },
+                        new EventChoiceSpec { Index = 1, Label = "出售一段地脉", Hint = "最大生命 -4，获得 45 晶币" },
+                        new EventChoiceSpec { Index = 2, Label = "婉拒并休息", Hint = "回复 12 点生命" }
+                    }
+                };
+            }
+            else if (pick == 11)
+            {
+                evt = new ActiveEventState
+                {
+                    EventId = "evt_starlit_crossroads",
+                    Title = "星照岔路",
+                    Body = "三条廊道在星图下分叉。每颗星都像一颗尚未命名的宝石。",
+                    Choices = new List<EventChoiceSpec>
+                    {
+                        new EventChoiceSpec { Index = 0, Label = "追随最亮的那颗星", Hint = "最大生命 +12" },
+                        new EventChoiceSpec { Index = 1, Label = "收集星屑", Hint = "获得 30 晶币，元素伤害 +5%" },
+                        new EventChoiceSpec { Index = 2, Label = "在星下扎营", Hint = "回复 20% 最大生命" }
+                    }
+                };
+            }
+            else if (pick == 12)
+            {
+                evt = new ActiveEventState
+                {
+                    EventId = "evt_prism_well",
+                    Title = "棱镜之井",
+                    Body = "井底没有水，只有一层缓慢旋转的七色光。每一次注视都让法杖微微发烫。",
+                    Choices = new List<EventChoiceSpec>
+                    {
+                        new EventChoiceSpec { Index = 0, Label = "让反应浸透指尖", Hint = "元素反应伤害 +10%" },
+                        new EventChoiceSpec { Index = 1, Label = "让元素浸透视线", Hint = "元素伤害 +8%" },
+                        new EventChoiceSpec { Index = 2, Label = "捞起一枚棱镜碎片", Hint = "获得 1 张随机卡牌" }
+                    }
+                };
+            }
+            else
+            {
+                evt = new ActiveEventState
+                {
+                    EventId = "evt_weary_smith",
+                    Title = "疲惫的铁匠",
+                    Body = "老铁匠的锤子缺了一角。他说自己已经锻了一百年，却从没打出一柄能留住光的武器。",
+                    Choices = new List<EventChoiceSpec>
+                    {
+                        new EventChoiceSpec { Index = 0, Label = "请他小憩并帮忙锻牌", Hint = "回复 15 生命，升级 1 张卡牌" },
+                        new EventChoiceSpec { Index = 1, Label = "支付 35 晶币请他全力一击", Hint = "升级 2 张卡牌", Enabled = _run.Coins >= 35 },
+                        new EventChoiceSpec { Index = 2, Label = "陪他喝一杯", Hint = "获得 12 晶币" }
+                    }
+                };
+            }
 
             _run.CurrentEvent = evt;
             _run.Screen = RunScreen.Event;
+        }
+
+        private void HealPlayer(int amount)
+        {
+            _run.PlayerHp = Math.Min(_run.PlayerMaxHp, _run.PlayerHp + amount);
+        }
+
+        private void LoseHp(int amount)
+        {
+            _run.PlayerHp = Math.Max(1, _run.PlayerHp - amount);
+        }
+
+        private void AddMaxHp(int amount)
+        {
+            _run.PlayerMaxHp += amount;
+            _run.PlayerHp = Math.Min(_run.PlayerMaxHp, _run.PlayerHp + amount);
+        }
+
+        private CardDefinition GainRandomCard(bool upgraded)
+        {
+            var pool = _catalog.GetRewardPoolCards();
+            CardDefinition picked = pool[_run.Rng.Range(0, pool.Count)];
+            _run.MasterDeck.Add(new CardInstance { InstanceId = _nextMasterCardId++, CardId = picked.Id, Upgraded = upgraded });
+            return picked;
+        }
+
+        private int UpgradeRandomCards(int count)
+        {
+            int upgraded = 0;
+            for (int i = 0; i < _run.MasterDeck.Count && upgraded < count; i++)
+            {
+                CardDefinition def = _catalog.GetCard(_run.MasterDeck[i].CardId);
+                if (!_run.MasterDeck[i].Upgraded && def != null && def.Category != CardCategory.Curse)
+                {
+                    _run.MasterDeck[i].Upgraded = true;
+                    upgraded++;
+                }
+            }
+            return upgraded;
+        }
+
+        private string RemoveOldestBasicCard()
+        {
+            if (_run.MasterDeck.Count <= 5) return null;
+            CardInstance removed = _run.MasterDeck[0];
+            _run.MasterDeck.RemoveAt(0);
+            return _catalog.GetCard(removed.CardId) != null ? _catalog.GetCard(removed.CardId).DisplayName : removed.CardId;
         }
 
         public bool ResolveEventChoice(int choiceIndex)
@@ -1022,8 +1269,10 @@ namespace ElementCorridor.Domain
                     string cid = RollUnownedCore();
                     if (!string.IsNullOrEmpty(cid))
                     {
-                        _run.OwnedCoreIds.Add(cid);
-                        ev.OutcomeText = "鲜血点亮祭坛！获得了回廊核心「" + _catalog.GetCore(cid).DisplayName + "」。";
+                        GrantCore(cid);
+                        ev.OutcomeText = _run.PendingCoreDecision != null
+                            ? "鲜血点亮祭坛！核心已满，需选择替换或熔炼「" + _catalog.GetCore(cid).DisplayName + "」。"
+                            : "鲜血点亮祭坛！获得了回廊核心「" + _catalog.GetCore(cid).DisplayName + "」。";
                     }
                     else
                     {
@@ -1092,12 +1341,11 @@ namespace ElementCorridor.Domain
                     ev.OutcomeText = "行商抛来 20 晶币作为路费。";
                 }
             }
-            else
+            else if (ev.EventId == "evt_storm_shrine")
             {
                 if (choiceIndex == 0)
                 {
-                    _run.PlayerMaxHp += 8;
-                    _run.PlayerHp = Math.Min(_run.PlayerMaxHp, _run.PlayerHp + 8);
+                    AddMaxHp(8);
                     ev.OutcomeText = "元素共鸣重塑了你的经脉，最大生命 +8！";
                 }
                 else
@@ -1107,8 +1355,217 @@ namespace ElementCorridor.Domain
                     ev.OutcomeText = "雷域印记已铭刻，下场战斗前廊起手为「雷域」，并获 35 晶币！";
                 }
             }
+            else if (ev.EventId == "evt_gem_surveyor")
+            {
+                if (choiceIndex == 0 && _run.Coins >= 30)
+                {
+                    _run.Coins -= 30;
+                    _run.BonusElementPct += 10;
+                    ev.OutcomeText = "残卷上的推演与你记忆中的每一次反应重合：本局元素伤害 +10%。";
+                }
+                else if (choiceIndex == 1)
+                {
+                    HealPlayer(12);
+                    ev.OutcomeText = "你按残卷的呼吸法调息，回复 12 点生命。";
+                }
+                else
+                {
+                    _run.Coins += 24;
+                    ev.OutcomeText = "「感知宝石？」收藏家付了 24 晶币，只想要那张纸。";
+                }
+            }
+            else if (ev.EventId == "evt_reaction_primer")
+            {
+                if (choiceIndex == 0)
+                {
+                    _run.ReactionBonusPct += 10;
+                    ev.OutcomeText = "引信燃起，所有元素反应的伤害永久提升 10%（本局）。";
+                }
+                else if (choiceIndex == 1)
+                {
+                    int n = UpgradeRandomCards(1);
+                    ev.OutcomeText = n > 0 ? "你取下引信徽章，淬炼了 1 张卡牌。" : "牌组已无可淬炼的卡牌，徽章化为 20 晶币。";
+                    if (n == 0) _run.Coins += 20;
+                }
+                else
+                {
+                    LoseHp(8);
+                    _run.Coins += 45;
+                    ev.OutcomeText = "你割破手掌搜集引信粉，付出 8 点生命，换来 45 晶币。";
+                }
+            }
+            else if (ev.EventId == "evt_quiet_spring")
+            {
+                if (choiceIndex == 0)
+                {
+                    int heal = Math.Max(1, _run.PlayerMaxHp * 30 / 100);
+                    HealPlayer(heal);
+                    ev.OutcomeText = "泉水无声地淌过伤口，回复 " + heal + " 点生命。";
+                }
+                else if (choiceIndex == 1)
+                {
+                    AddMaxHp(10);
+                    ev.OutcomeText = "泉水淬炼了你的血脉，最大生命 +10。";
+                }
+                else
+                {
+                    _run.Coins -= 15;
+                    HealPlayer(20);
+                    ev.OutcomeText = "晶币沉入泉底，20 点生命随着涟漪回到你身上。";
+                }
+            }
+            else if (ev.EventId == "evt_merchant_cart")
+            {
+                if (choiceIndex == 0 && _run.Coins >= 110)
+                {
+                    _run.Coins -= 110;
+                    string cid = RollUnownedCore();
+                    if (!string.IsNullOrEmpty(cid)) GrantCore(cid);
+                    ev.OutcomeText = string.IsNullOrEmpty(cid) ? "商人摊手：核心都卖光了，退你 110 晶币。" : "你买下了封存的核心「" + _catalog.GetCore(cid).DisplayName + "」。";
+                    if (string.IsNullOrEmpty(cid)) _run.Coins += 110;
+                }
+                else if (choiceIndex == 1 && _run.Coins >= 55)
+                {
+                    _run.Coins -= 55;
+                    CardDefinition c = GainRandomCard(true);
+                    ev.OutcomeText = "强化卷轴化作「" + c.DisplayName + "+」落入牌组。";
+                }
+                else
+                {
+                    string removed = RemoveOldestBasicCard();
+                    _run.Coins += 30;
+                    ev.OutcomeText = string.IsNullOrEmpty(removed)
+                        ? "牌组太薄，商人只肯给 30 晶币路费。"
+                        : "你卖出「" + removed + "」，获得 30 晶币。";
+                }
+            }
+            else if (ev.EventId == "evt_duplicate_echo")
+            {
+                if (choiceIndex == 0)
+                {
+                    string cid = RollUnownedCore();
+                    if (!string.IsNullOrEmpty(cid)) GrantCore(cid);
+                    ev.OutcomeText = string.IsNullOrEmpty(cid)
+                        ? "石碑只回荡出空响，化作 30 晶币。"
+                        : (_run.PendingCoreDecision != null
+                            ? "回声凝成核心，但你的槽位已满，需要抉择。"
+                            : "回声凝成了「" + _catalog.GetCore(cid).DisplayName + "」。");
+                    if (string.IsNullOrEmpty(cid)) _run.Coins += 30;
+                }
+                else if (choiceIndex == 1)
+                {
+                    CardDefinition c = GainRandomCard(false);
+                    ev.OutcomeText = "你记下了那道尾音，获得卡牌「" + c.DisplayName + "」。";
+                }
+                else
+                {
+                    _run.Coins += 20;
+                    ev.OutcomeText = "石碑把一句玩笑念了二十遍，路人付了 20 晶币让你闭嘴。";
+                }
+            }
+            else if (ev.EventId == "evt_forgotten_forge")
+            {
+                if (choiceIndex == 0)
+                {
+                    LoseHp(10);
+                    int n = UpgradeRandomCards(2);
+                    ev.OutcomeText = "炉火复燃，你付出 10 点生命，淬炼了 " + n + " 张卡牌。";
+                }
+                else if (choiceIndex == 1)
+                {
+                    string removed = RemoveOldestBasicCard();
+                    AddMaxHp(6);
+                    ev.OutcomeText = string.IsNullOrEmpty(removed)
+                        ? "炉膛吞不下最后一张牌，只留下 6 点最大生命。"
+                        : "「" + removed + "」被熔成铁水，最大生命 +6。";
+                }
+                else
+                {
+                    HealPlayer(18);
+                    ev.OutcomeText = "你靠在余温未散的炉边，回复 18 点生命。";
+                }
+            }
+            else if (ev.EventId == "evt_leyline_merchant")
+            {
+                if (choiceIndex == 0 && _run.Coins >= 20)
+                {
+                    _run.Coins -= 20;
+                    _run.NextBattlePresetTerrain = ZoneTerrain.Charged;
+                    ev.OutcomeText = "虹色管道接入法杖，下场战斗前廊起手为「雷域」。";
+                }
+                else if (choiceIndex == 1)
+                {
+                    LoseHp(4);
+                    _run.Coins += 45;
+                    ev.OutcomeText = "你抽出一段地脉交给商贩，付出 4 点生命，获得 45 晶币。";
+                }
+                else
+                {
+                    HealPlayer(12);
+                    ev.OutcomeText = "你婉拒交易，在摊位后睡了一会，回复 12 点生命。";
+                }
+            }
+            else if (ev.EventId == "evt_starlit_crossroads")
+            {
+                if (choiceIndex == 0)
+                {
+                    AddMaxHp(12);
+                    ev.OutcomeText = "最亮的星落入胸口，最大生命 +12。";
+                }
+                else if (choiceIndex == 1)
+                {
+                    _run.Coins += 30;
+                    _run.BonusElementPct += 5;
+                    ev.OutcomeText = "星屑灌入法杖：获得 30 晶币，本局元素伤害 +5%。";
+                }
+                else
+                {
+                    int heal = Math.Max(1, _run.PlayerMaxHp * 20 / 100);
+                    HealPlayer(heal);
+                    ev.OutcomeText = "你在星图下扎营，回复 " + heal + " 点生命。";
+                }
+            }
+            else if (ev.EventId == "evt_prism_well")
+            {
+                if (choiceIndex == 0)
+                {
+                    _run.ReactionBonusPct += 10;
+                    ev.OutcomeText = "七色光浸入指节，元素反应伤害 +10%。";
+                }
+                else if (choiceIndex == 1)
+                {
+                    _run.BonusElementPct += 8;
+                    ev.OutcomeText = "视线被棱镜折射，本局元素伤害 +8%。";
+                }
+                else
+                {
+                    CardDefinition c = GainRandomCard(false);
+                    ev.OutcomeText = "你捞起一枚棱镜碎片，它展开成卡牌「" + c.DisplayName + "」。";
+                }
+            }
+            else if (ev.EventId == "evt_weary_smith")
+            {
+                if (choiceIndex == 0)
+                {
+                    HealPlayer(15);
+                    int n = UpgradeRandomCards(1);
+                    ev.OutcomeText = "老铁匠睡了一刻，醒来后帮你淬炼了 " + n + " 张牌，你也回复 15 生命。";
+                }
+                else if (choiceIndex == 1 && _run.Coins >= 35)
+                {
+                    _run.Coins -= 35;
+                    int n = UpgradeRandomCards(2);
+                    ev.OutcomeText = "全力一击落下，淬炼了 " + n + " 张卡牌。";
+                }
+                else
+                {
+                    _run.Coins += 12;
+                    ev.OutcomeText = "他请你喝了一杯烈酒，临别塞给你 12 晶币。";
+                }
+            }
 
             ev.Resolved = true;
+            UnlockAchievement("ach_event");
             return true;
         }
 
@@ -1155,23 +1612,82 @@ namespace ElementCorridor.Domain
             return _catalog.GetEncountersForAct(0)[0];
         }
 
+        private void UnlockAchievement(string id)
+        {
+            if (string.IsNullOrEmpty(id) || AchievementCatalog.Get(id) == null) return;
+            if (_meta.AchievementIds == null) _meta.AchievementIds = new List<string>();
+            if (_meta.AchievementIds.Contains(id)) return;
+            _meta.AchievementIds.Add(id);
+            _meta.PendingAchievementId = id;
+        }
+
+        public bool AcknowledgeAchievement()
+        {
+            _meta.PendingAchievementId = null;
+            return true;
+        }
+
+        // v2.4: maximum equipped relic cores. Overflow offers a replace/melt decision.
+        private const int MaxOwnedCores = 6;
+
+        private void GrantCore(string coreId)
+        {
+            if (string.IsNullOrEmpty(coreId)) return;
+            if (_run.OwnedCoreIds.Contains(coreId)) return;
+            if (_run.OwnedCoreIds.Count < MaxOwnedCores)
+            {
+                _run.OwnedCoreIds.Add(coreId);
+                UnlockAchievement("ach_first_core");
+                if (_run.OwnedCoreIds.Count >= MaxOwnedCores) UnlockAchievement("ach_six_cores");
+                return;
+            }
+            _run.PendingCoreDecision = new CoreDecisionState { OfferedCoreId = coreId };
+        }
+
+        public bool DecidePendingCore(int replaceIndex, bool melt)
+        {
+            CoreDecisionState decision = _run.PendingCoreDecision;
+            if (decision == null || string.IsNullOrEmpty(decision.OfferedCoreId)) return false;
+            if (!melt && (replaceIndex < 0 || replaceIndex >= _run.OwnedCoreIds.Count)) return false;
+
+            if (melt)
+            {
+                // Offered core is discarded; the resin still sharpens reactions.
+            }
+            else
+            {
+                _run.OwnedCoreIds[replaceIndex] = decision.OfferedCoreId;
+            }
+            _run.ReactionBonusPct += decision.ReactionBonusPerAction;
+            UnlockAchievement("ach_melt");
+            _run.PendingCoreDecision = null;
+            return true;
+        }
+
         private string RollUnownedCore(List<ShopCoreOffer> excludeOffers = null)
         {
-            string[] all = new[] { "core_tuning_fork", "core_reversal_hourglass", "core_ash_furnace", "core_twin_crystal", "core_frost_fire", "core_resonant_prism", "core_starflow_gear" };
+            var all = _catalog.GetAllCores();
             var avail = new List<string>();
-            for (int i = 0; i < all.Length; i++)
+            for (int i = 0; i < all.Count; i++)
             {
-                if (_run.OwnedCoreIds.Contains(all[i])) continue;
+                string id = all[i].Id;
+                if (_run.OwnedCoreIds.Contains(id)) continue;
+                if (decisionPendingFor(id)) continue;
                 bool dup = false;
                 if (excludeOffers != null)
                 {
                     for (int j = 0; j < excludeOffers.Count; j++)
-                        if (excludeOffers[j].CoreId == all[i]) dup = true;
+                        if (excludeOffers[j].CoreId == id) dup = true;
                 }
-                if (!dup) avail.Add(all[i]);
+                if (!dup) avail.Add(id);
             }
             if (avail.Count == 0) return null;
             return avail[_run.Rng.Range(0, avail.Count)];
+        }
+
+        private bool decisionPendingFor(string coreId)
+        {
+            return _run.PendingCoreDecision != null && _run.PendingCoreDecision.OfferedCoreId == coreId;
         }
     }
 }

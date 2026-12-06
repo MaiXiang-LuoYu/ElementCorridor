@@ -16,7 +16,7 @@ $allSources += $domainFiles
 $allSources += $testFile
 $allSources += $runnerFile
 
-& $csc /nologo /warn:4 /warnaserror /target:exe "/out:$outExe" $allSources
+& $csc /nologo /warn:4 /warnaserror /target:exe /r:System.Web.Extensions.dll "/out:$outExe" $allSources
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 & $outExe

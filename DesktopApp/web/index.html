@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>元素回廊 · 失落织廊者</title>
+  <title>元素回廊 · 全元素魔法师的秘境寻宝</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -12,9 +12,7 @@
     <header id="topbar" class="hidden">
       <div class="tb-left">
         <span class="brand-mini">元素回廊</span>
-        <span id="tb-act" class="pill pill-gold">第 1 幕 · 火之回廊</span>
-        <span id="tb-step" class="pill">进度 1/5</span>
-        <span id="tb-layer" class="pill pill-purple">第 1/6 层</span>
+        <span id="tb-act" class="pill pill-gold">第 1 层 · 第 1 幕 · 火之回廊</span>
       </div>
       <div class="tb-center">
         <div id="tb-cores" class="cores-strip"></div>
@@ -49,13 +47,14 @@
         <div class="menu-header">
           <div class="menu-badge">脚下的回廊，就是你的武器 · 地形推拉 × 元素连锁</div>
           <h1 class="game-title">元素回廊</h1>
-          <p class="game-subtitle">失落织廊者的百年归途 — 推离破招 · 染地传导 · 揭开回廊真相</p>
+          <p class="game-subtitle">全元素魔法师的秘境寻宝 — 推离破招 · 染地传导 · 追寻感知宝石</p>
           <div class="menu-meta-bar">
             <span class="stat-chip stat-ash">局外余烬 <b id="menu-ash">0</b></span>
             <span class="stat-chip">通关 <b id="menu-wins">0</b> / <b id="menu-runs">0</b> 局</span>
             <span class="stat-chip pill-purple">最深回廊 <b id="menu-best-layer">0</b>/6</span>
-            <span id="menu-core-chip" class="stat-chip pill-gold" style="display:none">◆ 回廊核心已获得</span>
-            <button id="btn-open-memories" class="btn-sm btn-gold-outline">回廊记忆册 (<span id="menu-mem-count">0</span>/7)</button>
+            <span id="menu-core-chip" class="stat-chip pill-gold" style="display:none">◆ 彩虹宝石已获得</span>
+            <button id="btn-open-memories" class="btn-sm btn-gold-outline">回廊记忆册 (<span id="menu-mem-count">0</span>)</button>
+            <button id="btn-open-achievements" class="btn-sm btn-gold-outline">成就殿堂</button>
           </div>
         </div>
 
@@ -67,7 +66,8 @@
             <label>自定义种子</label>
             <input id="seed-input" type="text" placeholder="留空随机" maxlength="10" />
           </div>
-          <button id="btn-start-run" class="btn-primary btn-xl">踏入元素回廊</button>
+          <button id="btn-continue-run" class="btn-primary btn-xl hidden">继续旅程</button>
+          <button id="btn-start-run" class="btn-ghost btn-xl">新的旅程</button>
           <button id="btn-menu-settings" class="btn-ghost">设置</button>
         </div>
       </div>
@@ -94,7 +94,7 @@
           <div class="dlg-lantern"></div>
           <div class="dlg-body">
             <div class="dlg-head">
-              <span id="dlg-speaker" class="dlg-speaker">提灯残响 · 琳</span>
+              <span id="dlg-speaker" class="dlg-speaker">回廊残响</span>
               <span id="dlg-badge" class="dlg-badge hidden"></span>
             </div>
             <div id="dlg-text" class="dlg-text"></div>
@@ -111,7 +111,7 @@
           <!-- Hero Pedestal -->
           <div id="hero-area">
             <div class="hero-sprite-wrap" id="hero-sprite-wrap">
-              <img src="assets/hero_mage.png" alt="织廊者" class="actor-img hero-img" id="hero-img" />
+              <img src="assets/hero_mage.png" alt="全元素魔法师" class="actor-img hero-img" id="hero-img" />
               <div id="hero-ward-aura" class="ward-aura hidden"></div>
             </div>
             <div class="actor-hud hero-hud">
@@ -218,6 +218,7 @@
       <div class="panel-center">
         <h2 class="screen-title">战利品结算</h2>
         <div id="reward-loot-row" class="loot-row"></div>
+        <p class="screen-sub">晶币与核心已自动入账，无需手动领取。</p>
         <h3 class="section-sub">选择一张卡牌加入牌组（或跳过换取晶币）</h3>
         <div id="reward-cards" class="cards-row"></div>
         <div class="action-row">
@@ -295,7 +296,7 @@
         <p id="end-sub" class="screen-sub"></p>
         <div id="end-story-box" class="end-story-box"></div>
         <div id="end-defeat-hint" class="end-defeat-hint hidden"></div>
-        <div id="end-core" class="end-core hidden">◆ 回廊核心 · 六层回廊的终极证明（已永久收录）</div>
+        <div id="end-core" class="end-core hidden">◆ 彩虹宝石 · 灵将六枚元素核心融合而成（元素伤害与反应伤害永久 +20%）</div>
         <div id="end-choices" class="event-choices hidden"></div>
         <div id="end-stats" class="end-stats-grid"></div>
         <div class="action-row">
@@ -313,6 +314,18 @@
         </div>
         <p class="modal-sub">每一次深入或化作余烬，都在拼凑出百年前那场封印的真相。</p>
         <div id="memories-list" class="memories-list"></div>
+      </div>
+    </div>
+
+    <!-- MODAL: ACHIEVEMENTS -->
+    <div id="modal-achievements" class="modal hidden">
+      <div class="modal-card modal-wide">
+        <div class="modal-head">
+          <h3>成就殿堂 · 旅途的印记</h3>
+          <button id="btn-close-achievements" class="btn-xs">✕ Esc</button>
+        </div>
+        <p class="modal-sub">只有真正走过的人，才知道这些名字背后藏着什么。</p>
+        <div id="achievements-list" class="achievements-list"></div>
       </div>
     </div>
 
@@ -368,6 +381,22 @@
         <div class="modal-footer">
           <button id="btn-return-menu" class="btn-ghost">返回主菜单</button>
           <button id="btn-quit-app" class="btn-danger">退出游戏</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: CORE OVERFLOW DECISION -->
+    <div id="modal-core-decision" class="modal hidden">
+      <div class="modal-card modal-wide">
+        <div class="modal-head">
+          <h3>核心共鸣抉择</h3>
+          <span class="layer-badge">持有上限 6</span>
+        </div>
+        <p class="modal-sub">新核心无法直接装配。选择替换一枚已有核心，或将新核心熔炼为反应精粹；两种方式都会让元素反应伤害 +10%，可叠加。</p>
+        <div id="core-decision-offer" class="core-offer"></div>
+        <div id="core-decision-list" class="core-decision-grid"></div>
+        <div class="modal-footer">
+          <button id="btn-core-melt" class="btn-danger">熔炼新核心（反应伤害 +10%）</button>
         </div>
       </div>
     </div>

@@ -49,6 +49,7 @@ namespace ElementCorridor.DesktopHost
 
             Load += OnFormLoad;
             KeyDown += OnFormKeyDown;
+            FormClosing += OnFormClosing;
         }
 
         public void ToggleFullscreen()
@@ -105,8 +106,13 @@ namespace ElementCorridor.DesktopHost
                 MessageBox.Show(
                     "启动内置画面组件（WebView2）失败：\n" + ex.Message + "\n\n请确认系统已安装 Microsoft Edge WebView2 Runtime。",
                     "元素回廊", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                Close();
+                    Close();
             }
+        }
+
+        private void OnFormClosing(object sender, FormClosingEventArgs e)
+        {
+            try { Program.SaveActiveRunIfNeeded(); } catch { }
         }
     }
 
@@ -318,6 +324,7 @@ namespace ElementCorridor.DesktopHost
                 }
                 if (path == "/api/app/quit")
                 {
+                    SaveActiveRunIfNeeded();
                     SaveMeta(_session.Meta);
                     WriteJson(stream, 200, new Dictionary<string, object> { { "ok", true } });
                     _running = false;
@@ -360,10 +367,29 @@ namespace ElementCorridor.DesktopHost
                     WriteJson(stream, 200, BuildActionResponse(ok, msg, null));
                     return;
                 }
+                if (path == "/api/run/has_saved")
+                {
+                    WriteJson(stream, 200, new Dictionary<string, object> { { "ok", true }, { "hasSaved", HasActiveRunFile() } });
+                    return;
+                }
+                if (path == "/api/run/continue")
+                {
+                    RunSnapshot snapshot = LoadActiveRunFile();
+                    bool ok = snapshot != null && _session.RestoreSnapshot(snapshot);
+                    WriteJson(stream, 200, BuildActionResponse(ok, ok ? "已回到上一段旅程" : "没有可继续的存档", null));
+                    return;
+                }
+                if (path == "/api/run/clear_saved")
+                {
+                    ClearActiveRunFile();
+                    WriteJson(stream, 200, BuildActionResponse(true, "", null));
+                    return;
+                }
                 if (path == "/api/run/start")
                 {
                     string err;
                     bool ok = _session.StartNewRun(GetStr(body, "staffId"), (uint)GetInt(body, "seed", 0), out err);
+                    if (ok) ClearActiveRunFile();
                     WriteJson(stream, 200, BuildActionResponse(ok, err, null));
                     return;
                 }
@@ -421,6 +447,8 @@ namespace ElementCorridor.DesktopHost
                 if (path == "/api/reward/pick") { WriteJson(stream, 200, BuildActionResponse(_session.PickRewardCard(GetInt(body, "choiceIndex", 0)), "", null)); return; }
                 if (path == "/api/reward/skip") { WriteJson(stream, 200, BuildActionResponse(_session.SkipRewardCard(), "跳过选牌，获得晶币奖励", null)); return; }
                 if (path == "/api/reward/leave") { WriteJson(stream, 200, BuildActionResponse(_session.LeaveReward(), "", null)); return; }
+                if (path == "/api/core/decide") { WriteJson(stream, 200, BuildActionResponse(_session.DecidePendingCore(GetInt(body, "replaceIndex", -1), GetBool(body, "melt", false)), "", null)); return; }
+                if (path == "/api/achievement/ack") { bool ok = _session.AcknowledgeAchievement(); SaveMeta(_session.Meta); WriteJson(stream, 200, BuildActionResponse(ok, "", null)); return; }
                 if (path == "/api/shop/buy_card") { string msg; bool ok = _session.BuyShopCard(GetInt(body, "offerIndex", 0), out msg); WriteJson(stream, 200, BuildActionResponse(ok, msg, null)); return; }
                 if (path == "/api/shop/buy_core") { string msg; bool ok = _session.BuyShopCore(GetInt(body, "offerIndex", 0), out msg); WriteJson(stream, 200, BuildActionResponse(ok, msg, null)); return; }
                 if (path == "/api/shop/burn_card") { string msg; bool ok = _session.BurnDeckCardInShop(GetInt(body, "cardInstanceId", -1), out msg); WriteJson(stream, 200, BuildActionResponse(ok, msg, null)); return; }
@@ -452,7 +480,7 @@ namespace ElementCorridor.DesktopHost
                 }
                 if (path == "/api/event/choose") { WriteJson(stream, 200, BuildActionResponse(_session.ResolveEventChoice(GetInt(body, "choiceIndex", 0)), "", null)); return; }
                 if (path == "/api/event/leave") { WriteJson(stream, 200, BuildActionResponse(_session.LeaveEvent(), "", null)); return; }
-                if (path == "/api/run/menu") { SaveMeta(_session.Meta); _session.ReturnToMenu(); WriteJson(stream, 200, BuildActionResponse(true, "", null)); return; }
+                if (path == "/api/run/menu") { SaveActiveRunIfNeeded(); SaveMeta(_session.Meta); _session.ReturnToMenu(); WriteJson(stream, 200, BuildActionResponse(true, "", null)); return; }
 
                 WriteJson(stream, 404, new Dictionary<string, object> { { "ok", false }, { "error", "Unknown endpoint: " + path } });
             }
@@ -460,6 +488,7 @@ namespace ElementCorridor.DesktopHost
 
         private static Dictionary<string, object> BuildActionResponse(bool ok, string message, List<IBattleEvent> events)
         {
+            if (_session.Meta != null && !string.IsNullOrEmpty(_session.Meta.PendingAchievementId)) SaveMeta(_session.Meta);
             var resp = BuildFullSnapshot(events);
             resp["ok"] = ok;
             resp["message"] = message ?? "";
@@ -492,10 +521,10 @@ namespace ElementCorridor.DesktopHost
             }
 
             var coresDict = new Dictionary<string, object>();
-            string[] coreIds = new[] { "core_tuning_fork", "core_reversal_hourglass", "core_ash_furnace", "core_twin_crystal", "core_frost_fire", "core_resonant_prism", "core_starflow_gear" };
-            for (int i = 0; i < coreIds.Length; i++)
+            var allCores = cat.GetAllCores();
+            for (int i = 0; i < allCores.Count; i++)
             {
-                CorridorCoreDefinition cd = cat.GetCore(coreIds[i]);
+                CorridorCoreDefinition cd = allCores[i];
                 if (cd != null)
                 {
                     coresDict[cd.Id] = new Dictionary<string, object>
@@ -605,8 +634,8 @@ namespace ElementCorridor.DesktopHost
 
             return new Dictionary<string, object>
             {
-                { "ok", true }, { "meta", _session.Meta },
-                { "catalog", new Dictionary<string, object> { { "cards", cardsDict }, { "cores", coresDict }, { "staffs", staffsList }, { "talents", TalentCatalog.GetAll() } } },
+                { "ok", true }, { "hasSaved", HasActiveRunFile() }, { "meta", _session.Meta },
+                { "catalog", new Dictionary<string, object> { { "cards", cardsDict }, { "cores", coresDict }, { "staffs", staffsList }, { "talents", TalentCatalog.GetAll() }, { "achievements", AchievementCatalog.GetAll() } } },
                 { "run", new Dictionary<string, object>
                     {
                         { "screen", _session.Run.Screen.ToString() }, { "isPrologue", _session.Run.IsPrologue },
@@ -619,7 +648,8 @@ namespace ElementCorridor.DesktopHost
                         { "chemistryTriggers", _session.Run.ChemistryTriggers }, { "echoTriggers", _session.Run.EchoTriggers },
                         { "nextTerrain", _session.Run.NextBattlePresetTerrain.ToString() }, { "victory", _session.Run.Victory },
                         { "ashEarned", _session.Run.AshEarnedThisRun }, { "deck", _session.Run.MasterDeck },
-                        { "cores", _session.Run.OwnedCoreIds }, { "talents", _session.Run.TalentIds },
+                        { "cores", _session.Run.OwnedCoreIds }, { "pendingCoreDecision", _session.Run.PendingCoreDecision },
+                        { "reactionBonusPct", _session.Run.ReactionBonusPct }, { "talents", _session.Run.TalentIds },
                         { "pendingTalents", _session.Run.PendingTalents }, { "layerRestUsed", _session.Run.LayerRestUsed },
                         { "isLayerRest", _session.Run.IsLayerRest }, { "doors", SerializeDoors(_session.Run.CurrentDoors) },
                         { "reward", _session.Run.PendingReward }, { "shop", _session.Run.CurrentShop },
@@ -708,6 +738,17 @@ namespace ElementCorridor.DesktopHost
             return defVal;
         }
 
+        private static bool GetBool(Dictionary<string, object> d, string key, bool defVal)
+        {
+            object v;
+            if (d != null && d.TryGetValue(key, out v) && v != null)
+            {
+                bool parsed;
+                if (bool.TryParse(v.ToString(), out parsed)) return parsed;
+            }
+            return defVal;
+        }
+
         private static RunMetaState LoadMeta()
         {
             string p = Path.Combine(_saveDir, "meta_save.json");
@@ -717,6 +758,8 @@ namespace ElementCorridor.DesktopHost
             if (!loaded.UnlockedStaffIds.Contains("staff_cinder_scepter")) loaded.UnlockedStaffIds.Add("staff_cinder_scepter");
             if (!loaded.UnlockedStaffIds.Contains("staff_frost_prism")) loaded.UnlockedStaffIds.Add("staff_frost_prism");
             if (loaded.UnlockedMemories == null) loaded.UnlockedMemories = new List<string>();
+            if (loaded.AchievementIds == null) loaded.AchievementIds = new List<string>();
+            if (loaded.CorridorCoreObtained && !loaded.RainbowGemObtained) loaded.RainbowGemObtained = true;
             return loaded;
         }
 
@@ -734,6 +777,66 @@ namespace ElementCorridor.DesktopHost
                 string tmp = p + ".tmp";
                 string bak = p + ".bak";
                 File.WriteAllText(tmp, Json.Serialize(meta), Encoding.UTF8);
+                if (File.Exists(p)) { File.Copy(p, bak, true); File.Delete(p); }
+                File.Move(tmp, p);
+            }
+            catch { }
+        }
+
+        private static string ActiveRunPath { get { return Path.Combine(_saveDir, "active_run.json"); } }
+
+        private static bool HasActiveRunFile()
+        {
+            try { return File.Exists(ActiveRunPath); }
+            catch { return false; }
+        }
+
+        internal static void SaveActiveRunIfNeeded()
+        {
+            if (_session == null) return;
+            if (!_session.HasResumableRun) { ClearActiveRunFile(); return; }
+            RunSnapshot snapshot = _session.CaptureSnapshot();
+            if (snapshot == null) return;
+            WriteAtomicJson(ActiveRunPath, Json.Serialize(snapshot));
+        }
+
+        private static RunSnapshot LoadActiveRunFile()
+        {
+            try
+            {
+                string p = ActiveRunPath;
+                if (!File.Exists(p)) p += ".bak";
+                if (!File.Exists(p)) return null;
+                RunSnapshot snapshot = Json.Deserialize<RunSnapshot>(File.ReadAllText(p, Encoding.UTF8));
+                if (snapshot != null && snapshot.Run != null && snapshot.Run.Rng == null)
+                    snapshot.Run.Rng = new SeededRng(snapshot.RunRngState);
+                return snapshot;
+            }
+            catch { return null; }
+        }
+
+        private static void ClearActiveRunFile()
+        {
+            TryDeleteFile(ActiveRunPath);
+            TryDeleteFile(ActiveRunPath + ".bak");
+            TryDeleteFile(ActiveRunPath + ".tmp");
+        }
+
+        private static void TryDeleteFile(string p)
+        {
+            try { if (File.Exists(p)) File.Delete(p); }
+            catch { }
+        }
+
+        private static void WriteAtomicJson(string p, string content)
+        {
+            try
+            {
+                string dir = Path.GetDirectoryName(p);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                string tmp = p + ".tmp";
+                string bak = p + ".bak";
+                File.WriteAllText(tmp, content, Encoding.UTF8);
                 if (File.Exists(p)) { File.Copy(p, bak, true); File.Delete(p); }
                 File.Move(tmp, p);
             }

@@ -28,6 +28,61 @@ namespace ElementCorridor.Domain
         }
     }
 
+    public sealed class SavedMark
+    {
+        public MarkType Mark;
+        public int Turns;
+    }
+
+    public sealed class SavedEnemy
+    {
+        public int RuntimeId;
+        public string DefinitionId;
+        public string DisplayName;
+        public EnemyRole Role;
+        public EnemyArchetype Archetype;
+        public int ZoneIndex;
+        public int Hp;
+        public int MaxHp;
+        public int Attack;
+        public int BaseAttack;
+        public int Armor;
+        public EnemyPassiveKind Passive;
+        public int PassiveValue;
+        public int Phase2HpPct;
+        public int Phase2AtkBonus;
+        public int Phase2ArmorBonus;
+        public ZoneTerrain Phase2ZoneTerrain;
+        public bool Phase2Triggered;
+        public int SpecialInterval;
+        public int SpecialTimer;
+        public IntentKind SpecialKind;
+        public int SpecialValue;
+        public ZoneTerrain SpecialTerrain;
+        public int StunnedTurns;
+        public int FreezeImmuneTurns;
+        public int VulnerableTurns;
+        public int AccuracyDownTurns;
+        public int AtkDebuffThisTurn;
+        public List<SavedMark> Marks = new List<SavedMark>();
+        public EnemyIntentSpec CurrentIntent;
+    }
+
+    public sealed class SavedBattleState
+    {
+        public BattlePhase Phase;
+        public int Turn;
+        public int ActIndex;
+        public int LayerIndex = 1;
+        public int NextCardInstanceId = 1;
+        public int NextEnemyRuntimeId = 1;
+        public PlayerState Player = new PlayerState();
+        public DeckPile Deck = new DeckPile();
+        public List<CorridorZoneState> Zones = new List<CorridorZoneState>();
+        public List<SavedEnemy> Enemies = new List<SavedEnemy>();
+        public EchoQueueState Echo = new EchoQueueState();
+    }
+
     public sealed class DeckPile
     {
         public const int MaxHandSize = 10;
@@ -100,6 +155,8 @@ namespace ElementCorridor.Domain
         public int ZoneIndex;
         public ZoneTerrain Terrain;
         public int RemainingTurns;
+
+        public CorridorZoneState() { }
 
         public CorridorZoneState(int index)
         {
@@ -246,6 +303,15 @@ namespace ElementCorridor.Domain
         public bool MovedEnemyThisTurn;
         public int CorridorCardsPlayedThisTurn;
         public List<string> OwnedCoreIds = new List<string>();
+        public int ReactionBonusPct;
+        public int ElementBonusPct;
+        public int FireBonusPct;
+        public int IceBonusPct;
+        public int ThunderBonusPct;
+        public int CoinBonusPct;
+        public int ReflectDamage;
+        public bool ReflectUsed;
+        public bool LowHandDraw;
 
         public bool HasCore(string coreId)
         {
@@ -269,7 +335,16 @@ namespace ElementCorridor.Domain
                 TempDamageMult = TempDamageMult,
                 MovedEnemyThisTurn = MovedEnemyThisTurn,
                 CorridorCardsPlayedThisTurn = CorridorCardsPlayedThisTurn,
-                OwnedCoreIds = new List<string>(OwnedCoreIds)
+                OwnedCoreIds = new List<string>(OwnedCoreIds),
+                ReactionBonusPct = ReactionBonusPct,
+                ElementBonusPct = ElementBonusPct,
+                FireBonusPct = FireBonusPct,
+                IceBonusPct = IceBonusPct,
+                ThunderBonusPct = ThunderBonusPct,
+                CoinBonusPct = CoinBonusPct,
+                ReflectDamage = ReflectDamage,
+                ReflectUsed = ReflectUsed,
+                LowHandDraw = LowHandDraw
             };
         }
     }
@@ -294,6 +369,120 @@ namespace ElementCorridor.Domain
         };
         public List<EnemyInstance> Enemies = new List<EnemyInstance>();
         public EchoQueueState Echo = new EchoQueueState();
+
+        public SavedBattleState ToSaved()
+        {
+            var saved = new SavedBattleState
+            {
+                Phase = Phase,
+                Turn = Turn,
+                ActIndex = ActIndex,
+                LayerIndex = LayerIndex,
+                NextCardInstanceId = NextCardInstanceId,
+                NextEnemyRuntimeId = NextEnemyRuntimeId,
+                Player = Player,
+                Deck = Deck,
+                Echo = Echo
+            };
+            for (int i = 0; i < Zones.Length; i++) saved.Zones.Add(Zones[i]);
+            for (int i = 0; i < Enemies.Count; i++)
+            {
+                EnemyInstance e = Enemies[i];
+                var se = new SavedEnemy
+                {
+                    RuntimeId = e.RuntimeId,
+                    DefinitionId = e.DefinitionId,
+                    DisplayName = e.DisplayName,
+                    Role = e.Role,
+                    Archetype = e.Archetype,
+                    ZoneIndex = e.ZoneIndex,
+                    Hp = e.Hp,
+                    MaxHp = e.MaxHp,
+                    Attack = e.Attack,
+                    BaseAttack = e.BaseAttack,
+                    Armor = e.Armor,
+                    Passive = e.Passive,
+                    PassiveValue = e.PassiveValue,
+                    Phase2HpPct = e.Phase2HpPct,
+                    Phase2AtkBonus = e.Phase2AtkBonus,
+                    Phase2ArmorBonus = e.Phase2ArmorBonus,
+                    Phase2ZoneTerrain = e.Phase2ZoneTerrain,
+                    Phase2Triggered = e.Phase2Triggered,
+                    SpecialInterval = e.SpecialInterval,
+                    SpecialTimer = e.SpecialTimer,
+                    SpecialKind = e.SpecialKind,
+                    SpecialValue = e.SpecialValue,
+                    SpecialTerrain = e.SpecialTerrain,
+                    StunnedTurns = e.StunnedTurns,
+                    FreezeImmuneTurns = e.FreezeImmuneTurns,
+                    VulnerableTurns = e.VulnerableTurns,
+                    AccuracyDownTurns = e.AccuracyDownTurns,
+                    AtkDebuffThisTurn = e.AtkDebuffThisTurn,
+                    CurrentIntent = e.CurrentIntent
+                };
+                foreach (var kv in e.Marks) se.Marks.Add(new SavedMark { Mark = kv.Key, Turns = kv.Value });
+                saved.Enemies.Add(se);
+            }
+            return saved;
+        }
+
+        public static BattleState FromSaved(SavedBattleState s, uint rngState)
+        {
+            var state = new BattleState
+            {
+                Phase = s.Phase,
+                Turn = s.Turn,
+                ActIndex = s.ActIndex,
+                LayerIndex = s.LayerIndex,
+                NextCardInstanceId = s.NextCardInstanceId,
+                NextEnemyRuntimeId = s.NextEnemyRuntimeId,
+                Rng = new SeededRng(rngState),
+                Player = s.Player,
+                Deck = s.Deck,
+                Echo = s.Echo
+            };
+            if (s.Zones != null && s.Zones.Count == 3)
+                state.Zones = s.Zones.ToArray();
+            for (int i = 0; i < s.Enemies.Count; i++)
+            {
+                SavedEnemy se = s.Enemies[i];
+                var e = new EnemyInstance
+                {
+                    RuntimeId = se.RuntimeId,
+                    DefinitionId = se.DefinitionId,
+                    DisplayName = se.DisplayName,
+                    Role = se.Role,
+                    Archetype = se.Archetype,
+                    ZoneIndex = se.ZoneIndex,
+                    Hp = se.Hp,
+                    MaxHp = se.MaxHp,
+                    Attack = se.Attack,
+                    BaseAttack = se.BaseAttack,
+                    Armor = se.Armor,
+                    Passive = se.Passive,
+                    PassiveValue = se.PassiveValue,
+                    Phase2HpPct = se.Phase2HpPct,
+                    Phase2AtkBonus = se.Phase2AtkBonus,
+                    Phase2ArmorBonus = se.Phase2ArmorBonus,
+                    Phase2ZoneTerrain = se.Phase2ZoneTerrain,
+                    Phase2Triggered = se.Phase2Triggered,
+                    SpecialInterval = se.SpecialInterval,
+                    SpecialTimer = se.SpecialTimer,
+                    SpecialKind = se.SpecialKind,
+                    SpecialValue = se.SpecialValue,
+                    SpecialTerrain = se.SpecialTerrain,
+                    StunnedTurns = se.StunnedTurns,
+                    FreezeImmuneTurns = se.FreezeImmuneTurns,
+                    VulnerableTurns = se.VulnerableTurns,
+                    AccuracyDownTurns = se.AccuracyDownTurns,
+                    AtkDebuffThisTurn = se.AtkDebuffThisTurn,
+                    CurrentIntent = se.CurrentIntent
+                };
+                for (int m = 0; m < se.Marks.Count; m++) e.SetMark(se.Marks[m].Mark, se.Marks[m].Turns);
+                state.Enemies.Add(e);
+            }
+            return state;
+        }
 
         public EnemyInstance FindEnemy(int runtimeId)
         {

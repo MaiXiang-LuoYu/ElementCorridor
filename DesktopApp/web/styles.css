@@ -675,8 +675,26 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .end-defeat-hint b { color:#ff8080; }
 .end-defeat-hint small { color:#d8b6b6; font-size:11px; }
 
+/* v2.4: auto-collected reward chips */
+.loot-chip { display:inline-block; padding:8px 14px; border-radius:20px; background:rgba(28,40,64,.9); border:1px solid rgba(255,200,120,.3); color:#dce4f5; font-size:12px; font-weight:700; }
+.loot-chip.pill-gold { border-color:var(--gold); color:var(--gold-bright); }
+
+/* v2.4: core overflow decision */
+.core-offer { margin:14px 0; }
+.core-offer-card { padding:14px 16px; border-radius:8px; border:1px solid rgba(255,200,120,.35); background:rgba(30,42,66,.9); }
+.core-offer-card b { color:var(--gold-bright); font-size:15px; }
+.core-offer-card p { margin:6px 0 0; color:#c9d2e6; font-size:12px; }
+.core-bonus-note { margin-top:8px; color:#8fe6c2; font-size:12px; font-weight:700; }
+.core-decision-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:12px 0 18px; }
+.core-replace-btn { display:flex; flex-direction:column; gap:5px; text-align:left; padding:12px; border-radius:7px; border:1px solid rgba(255,200,120,.25); background:rgba(18,25,43,.95); color:#e8ecf7; cursor:pointer; transition:transform .16s,border-color .16s; }
+.core-replace-btn:hover { transform:translateY(-2px); border-color:var(--gold); }
+.core-replace-btn b { color:var(--gold-bright); font-size:13px; }
+.core-replace-btn small { color:#aab6cf; font-size:10px; line-height:1.4; min-height:28px; }
+.core-replace-btn span { color:#8fe6c2; font-size:11px; font-weight:800; }
+
 @media (max-width: 760px) {
   .layer-box { width: min(560px, 100%); }
   .talent-grid { grid-template-columns: 1fr; }
   .talent-card { min-height: 120px; }
+  .core-decision-grid { grid-template-columns: 1fr; }
 }
