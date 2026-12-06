@@ -561,6 +561,31 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 }
 .loot-btn.claimed { opacity: 0.45; border-color: rgba(255,255,255,0.12); color: var(--muted); }
 .cards-row { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; }
+
+/* v2.5 战利品选牌：选中的牌保持高亮，其余变暗；点击变暗的牌可以改选 */
+#reward-cards { padding-top: 18px; padding-bottom: 8px; } /* 给抬起的选中牌留出空间，避免压到标题 */
+#reward-cards .card-view {
+  transition: transform 0.16s cubic-bezier(.18,.88,.22,1), box-shadow 0.16s,
+              border-color 0.16s, opacity 0.18s ease, filter 0.18s ease;
+}
+#reward-cards .card-view.playable:not(.picked):hover {
+  transform: translateY(-8px) scale(1.04);
+  border-color: rgba(112, 236, 184, 0.92);
+  box-shadow: 0 18px 40px rgba(0,0,0,0.85), 0 0 22px rgba(112,236,184,0.32);
+  z-index: 4;
+}
+#reward-cards .card-view.picked {
+  border-color: var(--gold-bright);
+  transform: translateY(-12px) scale(1.06);
+  box-shadow: 0 22px 46px rgba(0,0,0,0.9), 0 0 30px rgba(255,224,130,0.55);
+  z-index: 5;
+}
+#reward-cards .card-view.picked .card-price-tag { color: var(--gold-bright); }
+#reward-cards .card-view.dimmed { opacity: 0.4; filter: saturate(0.3) brightness(0.8); }
+#reward-cards .card-view.dimmed:hover {
+  opacity: 0.72; filter: saturate(0.7) brightness(1);
+  transform: translateY(-8px) scale(1.04); z-index: 4;
+}
 .shop-head { width: min(1100px, 94vw); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
 .shop-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .shop-section-label { width: min(1100px, 94vw); font-size: 13px; font-weight: 800; color: var(--gold); letter-spacing: 1px; margin-top: 4px; }
@@ -636,6 +661,27 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .speed-group { display: flex; gap: 6px; }
 .spd-opt.active { background: var(--gold); color: #141008; }
 .modal-footer { display: flex; justify-content: space-between; margin-top: 8px; }
+
+/* 通用二次确认弹窗 */
+#modal-confirm .modal-card { gap: 16px; }
+.confirm-body { font-size: 14px; line-height: 1.75; color: #dbe4f5; }
+.confirm-body b { color: var(--gold-bright); font-weight: 900; }
+.confirm-body .confirm-note { display: block; margin-top: 8px; font-size: 12px; line-height: 1.6; color: var(--muted); }
+.confirm-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 2px; }
+
+/* 锻造确认里的「现在 → 锻造后」效果对比 */
+.confirm-compare { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.cc-row {
+  display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 4px;
+  background: rgba(255,255,255,0.04); border: 1px solid transparent;
+  font-size: 13px; line-height: 1.6;
+}
+.cc-tag { flex: 0 0 46px; font-size: 11px; font-weight: 800; letter-spacing: 1px; color: var(--muted); padding-top: 1px; }
+.cc-text { flex: 1; color: #c9d4e8; }
+.cc-row.cc-after { background: rgba(255, 196, 117, 0.10); border-color: rgba(255, 200, 120, 0.28); }
+.cc-row.cc-after .cc-tag { color: var(--gold-bright); }
+.cc-row.cc-after .cc-text { color: #f2f6ff; }
+.cc-cost { display: block; margin-top: 4px; font-size: 12px; font-weight: 800; color: var(--gold-bright); }
 
 #tooltip {
   position: fixed; z-index: 100; max-width: 280px; padding: 10px 12px; border-radius: 5px;

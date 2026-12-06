@@ -70,6 +70,8 @@
   let modalStack = [];
   let curtainIdx = 0;
   let sceneBusy = false; // 场景过渡进行中：期间屏蔽连点与 Esc
+  let rewardPick = -1;   // 战利品选牌：本地暂存的选择下标，-1 = 尚未选择（点「继续前进」时才落库）
+  let confirmResolve = null; // 二次确认弹窗的 Promise 出口；非空表示正有一个确认框挂着
 
   async function api(path, payload) {
     const res = await fetch(path, {
@@ -115,12 +117,39 @@
     modalStack = modalStack.filter(m => m !== id);
     modalStack.push(id);
   }
-  function closeTopModal() {
-    if (modalStack.length === 0) return false;
-    const id = modalStack.pop();
+  function closeModal(id) {
+    modalStack = modalStack.filter(m => m !== id);
     const el = document.getElementById(id);
     if (el) el.classList.add('hidden');
+    // 确认框被任何方式关掉（Esc / 取消 / 确认）都当作一次结算，别让 await 永远挂着
+    if (id === 'modal-confirm') settleConfirm(false);
+  }
+  function closeTopModal() {
+    if (modalStack.length === 0) return false;
+    closeModal(modalStack[modalStack.length - 1]);
     return true;
+  }
+
+  function settleConfirm(value) {
+    if (!confirmResolve) return;
+    const resolve = confirmResolve;
+    confirmResolve = null;
+    resolve(value);
+  }
+
+  /**
+   * 通用二次确认：await askConfirm({...}) 拿到 true/false。
+   * 用 Esc 关掉、点「取消」、点遮罩外都算 false。
+   */
+  function askConfirm(opts) {
+    const o = opts || {};
+    settleConfirm(false); // 手滑连点两张牌时，先把上一个确认框按取消收掉
+    document.getElementById('modal-confirm-title').textContent = o.title || '确认';
+    document.getElementById('modal-confirm-body').innerHTML = o.body || '';
+    document.getElementById('modal-confirm-ok').textContent = o.okText || '确认';
+    document.getElementById('modal-confirm-cancel').textContent = o.cancelText || '取消';
+    openModal('modal-confirm');
+    return new Promise(resolve => { confirmResolve = resolve; });
   }
 
   function showDialogue(speaker, text, badge, showSkipPrologue, nextDialogue) {
@@ -314,6 +343,7 @@
     if (!state) return;
     syncPrologueVoice();
     const scr = state.run.screen;
+    if (scr !== 'Reward') rewardPick = -1; // 离开结算页即丢弃未确认的选择
     const showTop = scr !== 'MainMenu';
     document.getElementById('topbar').classList.toggle('hidden', !showTop);
 
@@ -1040,17 +1070,46 @@
 
     const row = document.getElementById('reward-cards');
     row.innerHTML = '';
+    const locked = !!rw.CardChosen;
+    if (locked) rewardPick = -1;
     (rw.CardChoices || []).forEach((cid, idx) => {
       const def = state.catalog.cards[cid];
-      const el = buildCardElement(def, false, null, rw.CardChosen ? '已处理' : '点击加入牌组');
-      if (rw.CardChosen) el.classList.add('unplayable');
-      else {
+      const el = buildCardElement(def, false, null, locked ? '已处理' : '点击加入牌组');
+      if (locked) {
+        el.classList.add('unplayable');
+      } else {
         el.classList.add('playable');
-        el.onclick = async () => { Sound.buy(); state = await api('/api/reward/pick', { choiceIndex: idx }); render(); };
+        el.onclick = () => {
+          if (rewardPick === idx) { applyRewardPick(-1); return; } // 再点一次取消选择
+          Sound.hover();
+          applyRewardPick(idx);
+        };
       }
       row.appendChild(el);
     });
-    document.getElementById('btn-reward-skip').disabled = rw.CardChosen;
+    if (locked) {
+      document.getElementById('btn-reward-leave').textContent = '继续前进';
+      document.getElementById('btn-reward-skip').disabled = true;
+    } else {
+      applyRewardPick(rewardPick); // 重渲染后复原高亮，选择不会丢
+    }
+  }
+
+  // 只切换样式、不重渲染整页：选中的牌立即高亮抬起，其余立即变暗，点变暗的牌即可改选。
+  // idx = -1 表示当前没有选中任何牌。
+  function applyRewardPick(idx) {
+    rewardPick = idx;
+    const row = document.getElementById('reward-cards');
+    Array.prototype.forEach.call(row.children, (el, i) => {
+      const picked = i === idx;
+      el.classList.toggle('picked', picked);
+      el.classList.toggle('dimmed', idx >= 0 && !picked);
+      const tag = el.querySelector('.card-price-tag');
+      if (tag) tag.textContent = idx < 0 ? '点击加入牌组' : (picked ? '已选择' : '点击更换');
+    });
+    document.getElementById('btn-reward-leave').textContent = idx >= 0 ? '确认所选卡牌 · 继续前进' : '继续前进';
+    // 已经选了一张牌，「跳过选牌」就自相矛盾了，先取消选择再跳过。
+    document.getElementById('btn-reward-skip').disabled = idx >= 0;
   }
 
   function renderShop() {
@@ -1306,7 +1365,18 @@
       if (mode === 'burn') {
         el.classList.add('playable');
         el.onclick = async () => {
-          const burnApi = state.run.screen === 'Campfire' ? '/api/campfire/burn_card' : '/api/shop/burn_card';
+          const isCampfire = state.run.screen === 'Campfire';
+          const price = state.run.shop ? state.run.shop.RemoveCardPrice : 0;
+          const ok = await askConfirm({
+            title: '熔毁卡牌',
+            body: `将「<b>${def.name}${upg ? '+' : ''}</b>」投入烬炉永久焚毁？` +
+                  `<span class="confirm-note">` +
+                  (isCampfire ? '本次营地休整只能熔毁一张牌，' : `需要支付 <b>${price}</b> 晶币，`) +
+                  `焚毁后无法恢复，牌组至少保留 5 张。</span>`,
+            okText: '确认焚毁'
+          });
+          if (!ok) return;
+          const burnApi = isCampfire ? '/api/campfire/burn_card' : '/api/shop/burn_card';
           const res = await api(burnApi, { cardInstanceId: iid });
           if (res.ok) Sound.burnCard();
           showToast(res.message); state = res; closeTopModal(); render();
@@ -1315,8 +1385,25 @@
         if (!upg && def.category !== 'Curse') {
           el.classList.add('playable');
           el.onclick = async () => {
+            // 锻造是不可撤销的一步，选中卡牌后先确认，确认了才真正调接口
+            const descBefore = def.desc || '';
+            const descAfter = def.upgradedDesc || descBefore;
+            const costChanged = def.apCost !== def.upgradedApCost;
+            const ok = await askConfirm({
+              title: '锻造强化',
+              body: `将「<b>${def.name}</b>」锻造为「<b>${def.name}+</b>」？` +
+                    `<div class="confirm-compare">` +
+                      `<div class="cc-row"><span class="cc-tag">现在</span><span class="cc-text">${descBefore}</span></div>` +
+                      `<div class="cc-row cc-after"><span class="cc-tag">锻造后</span><span class="cc-text">${descAfter}` +
+                        (costChanged ? `<span class="cc-cost">费用 ${def.apCost} → ${def.upgradedApCost}</span>` : '') +
+                      `</span></div>` +
+                    `</div>` +
+                    `<span class="confirm-note">本次营地休整只能锻造一张牌，确认后无法更改。</span>`,
+              okText: '确认锻造'
+            });
+            if (!ok) return;
             const res = await api('/api/campfire/upgrade', { cardInstanceId: iid });
-            if (res.ok) Sound.echo();
+            if (res.ok) Sound.anvil();
             document.getElementById('campfire-msg').textContent = res.message;
             state = res; closeTopModal(); render();
           };
@@ -1556,12 +1643,45 @@
     document.getElementById('btn-discard-pile').onclick = () => { Sound.click(); openDeckModal('view', '弃牌堆', state.battle.discardPile); };
     document.getElementById('btn-exhaust-pile').onclick = () => { Sound.click(); openDeckModal('view', '消耗堆', state.battle.exhaustPile); };
     document.getElementById('btn-close-deck').onclick = () => { Sound.click(); closeTopModal(); };
+    document.getElementById('modal-confirm-ok').onclick = () => { Sound.click(); settleConfirm(true); closeModal('modal-confirm'); };
+    document.getElementById('modal-confirm-cancel').onclick = () => { Sound.click(); settleConfirm(false); closeModal('modal-confirm'); };
 
     document.getElementById('btn-battle-log').onclick = () => { Sound.click(); document.getElementById('battle-log-drawer').classList.toggle('hidden'); };
     document.getElementById('btn-close-log').onclick = () => { Sound.click(); document.getElementById('battle-log-drawer').classList.add('hidden'); };
 
-    document.getElementById('btn-reward-skip').onclick = async () => { Sound.buy(); state = await api('/api/reward/skip', {}); render(); };
-    document.getElementById('btn-reward-leave').onclick = async () => { Sound.click(); state = await api('/api/reward/leave', {}); render(); };
+    document.getElementById('btn-reward-skip').onclick = async () => { Sound.buy(); rewardPick = -1; state = await api('/api/reward/skip', {}); render(); };
+    document.getElementById('btn-reward-leave').onclick = async () => {
+      if (sceneBusy) return;
+      Sound.unlock();
+      Sound.click();
+      const rw = state.run.reward;
+      // 选择是本地暂存的：过场遮罩盖满时再真正入组 + 离开，玩家看不到中间的跳变。
+      const pickIdx = (rw && !rw.CardChosen && rewardPick >= 0) ? rewardPick : -1;
+      const pickedCard = pickIdx >= 0 ? state.catalog.cards[rw.CardChoices[pickIdx]] : null;
+      // 文案延迟到遮罩盖满后才求值：这时 state 已更新，能给出正确的落点。
+      const label = () => (pickedCard && pickedCard.name ? '已加入牌组 · ' + pickedCard.name : runDestinationLabel());
+      await playSceneTransition(async () => {
+        if (pickIdx >= 0) {
+          const picked = await api('/api/reward/pick', { choiceIndex: pickIdx });
+          if (picked && picked.ok === false) {
+            // 入组失败就别把玩家送走：遮罩退回去，选择的牌还亮着，可以重新点。
+            showToast(picked.message || '选牌失败，请再试一次');
+            return false;
+          }
+          if (picked && picked.run) state = picked;
+        }
+        const res = await api('/api/reward/leave', {});
+        if (!res || !res.ok) {
+          showToast((res && res.message) || '无法离开结算页');
+          render(); // 入组可能已经成功，先把界面拉回和后端一致的状态
+          return false;
+        }
+        state = res;
+        Sound.echo();
+        render();
+        return true;
+      }, label);
+    };
     document.getElementById('btn-shop-burn').onclick = () => { Sound.click(); openDeckModal('burn', '烬炉删牌', state.run.deck); };
     document.getElementById('btn-shop-refresh').onclick = async () => { const res = await api('/api/shop/refresh', {}); if (res.ok) Sound.draw(); showToast(res.message); state = res; render(); };
     document.getElementById('btn-shop-leave').onclick = async () => { Sound.click(); state = await api('/api/shop/leave', {}); render(); };
